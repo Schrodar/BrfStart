@@ -1,3 +1,4 @@
+import { requireAdmin } from "@/lib/auth";
 import { getAllDocuments } from "@/lib/data";
 import {
   categoryLabel,
@@ -15,6 +16,7 @@ import { DocumentForm } from "./document-form";
 import { DeleteDocumentButton } from "./delete-document-button";
 
 export default async function AdminDocumentsPage() {
+  await requireAdmin();
   const documents = await getAllDocuments();
 
   return (

@@ -1,3 +1,4 @@
+import { requireAdmin } from "@/lib/auth";
 import {
   getMaintenanceCategoriesWithCounts,
   getMaintenanceRequests,
@@ -11,6 +12,7 @@ import { MeetingBoard } from "./meeting-board";
  * som hör till månaden avgörs i webbläsaren (MeetingBoard), där månaden väljs.
  */
 export default async function MaintenanceMeetingPage() {
+  await requireAdmin();
   const [requests, categories] = await Promise.all([
     getMaintenanceRequests(),
     getMaintenanceCategoriesWithCounts(),

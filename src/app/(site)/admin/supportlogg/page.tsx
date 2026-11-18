@@ -1,3 +1,4 @@
+import { requireAdmin } from "@/lib/auth";
 import { getSupportLog, type SupportLogStatus } from "@/lib/data";
 import { Badge, Card, CardBody, EmptyState, PageHeader } from "@/components/ui";
 import type { BadgeTone } from "@/components/ui/badge";
@@ -16,6 +17,7 @@ const STATUS: Record<SupportLogStatus, { label: string; tone: BadgeTone }> = {
  * Raderna skrivs automatiskt (src/lib/support-log.ts) och går inte att ändra.
  */
 export default async function SupportLogPage() {
+  await requireAdmin();
   const sessions = await getSupportLog();
 
   return (

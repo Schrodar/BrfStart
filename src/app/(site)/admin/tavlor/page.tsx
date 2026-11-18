@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { requireAdmin } from "@/lib/auth";
 import {
   getAllNotices,
   getBuildings,
@@ -41,6 +42,7 @@ const seenFmt = new Intl.DateTimeFormat("sv-SE", {
 });
 
 export default async function AdminBoardsPage() {
+  await requireAdmin();
   const [displays, notices, buildings, settings] = await Promise.all([
     listDisplays(),
     getAllNotices(),

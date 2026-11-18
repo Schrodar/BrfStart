@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { requireAdmin } from "@/lib/auth";
 import { getNewsById } from "@/lib/data";
 import { PageHeader } from "@/components/ui";
 import { NewsForm } from "../news-form";
@@ -9,6 +10,7 @@ interface Props {
 }
 
 export default async function EditNewsPage({ params }: Props) {
+  await requireAdmin();
   const { id } = await params;
   const post = await getNewsById(id);
   if (!post) notFound();

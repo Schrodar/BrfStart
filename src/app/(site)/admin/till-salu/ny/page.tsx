@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { requireAdmin } from "@/lib/auth";
 import { getApartmentsNotForSale } from "@/lib/data";
 import { buttonClasses, Card, CardBody, EmptyState, PageHeader } from "@/components/ui";
 import { startListingAction } from "../actions";
@@ -8,6 +9,7 @@ import { startListingAction } from "../actions";
  * väljer man här i stället för att mata in lägenhetsuppgifter på nytt.
  */
 export default async function NewListingPage() {
+  await requireAdmin();
   const apartments = await getApartmentsNotForSale();
 
   return (

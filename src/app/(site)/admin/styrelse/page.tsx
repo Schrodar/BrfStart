@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { requireAdmin } from "@/lib/auth";
 import { getBoardGrouped } from "@/lib/data";
 import type { BoardGroupWithMembers } from "@/lib/types";
 import { buttonClasses, EmptyState, PageHeader } from "@/components/ui";
@@ -61,6 +62,7 @@ function GroupTable({ group }: { group: BoardGroupWithMembers }) {
 }
 
 export default async function AdminBoardPage() {
+  await requireAdmin();
   const groups = await getBoardGrouped();
 
   return (

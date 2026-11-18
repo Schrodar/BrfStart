@@ -1,3 +1,4 @@
+import { requireAdmin } from "@/lib/auth";
 import { getAssociationInfo } from "@/lib/data";
 import type { AssociationInfo } from "@/lib/types";
 import { Card, CardBody, PageHeader } from "@/components/ui";
@@ -17,6 +18,7 @@ function countMissing(info: AssociationInfo): number {
 }
 
 export default async function AdminAssociationInfoPage() {
+  await requireAdmin();
   const info = await getAssociationInfo();
   const total = Object.keys(info).length;
   const missing = countMissing(info);

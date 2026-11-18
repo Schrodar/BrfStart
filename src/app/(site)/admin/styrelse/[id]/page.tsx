@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { requireAdmin } from "@/lib/auth";
 import { getBoardGroups, getBoardMemberById } from "@/lib/data";
 import { PageHeader } from "@/components/ui";
 import { BoardForm } from "../board-form";
@@ -9,6 +10,7 @@ interface Props {
 }
 
 export default async function EditBoardMemberPage({ params }: Props) {
+  await requireAdmin();
   const { id } = await params;
   const [member, groups] = await Promise.all([
     getBoardMemberById(id),

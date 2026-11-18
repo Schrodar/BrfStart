@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { requireAdmin } from "@/lib/auth";
 import {
   countSubmittedListings,
   getAllNews,
@@ -40,6 +41,7 @@ function StatCard({
 }
 
 export default async function AdminDashboard() {
+  await requireAdmin();
   const [maintenance, news, economy, submittedListings] = await Promise.all([
     getMaintenanceRequests(),
     getAllNews(),

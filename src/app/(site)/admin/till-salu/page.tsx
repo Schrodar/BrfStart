@@ -1,9 +1,11 @@
 import Link from "next/link";
+import { requireAdmin } from "@/lib/auth";
 import { getListings } from "@/lib/data";
 import { Badge, buttonClasses, EmptyState, PageHeader } from "@/components/ui";
 import { formatDate } from "@/lib/utils";
 
 export default async function AdminListingsPage() {
+  await requireAdmin();
   const listings = await getListings();
 
   return (

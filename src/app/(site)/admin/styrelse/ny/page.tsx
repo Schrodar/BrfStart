@@ -1,10 +1,12 @@
 import Link from "next/link";
+import { requireAdmin } from "@/lib/auth";
 import { getBoardGroups } from "@/lib/data";
 import { buttonClasses, EmptyState, PageHeader } from "@/components/ui";
 import { BoardForm } from "../board-form";
 import { createBoardMemberAction } from "../actions";
 
 export default async function NewBoardMemberPage() {
+  await requireAdmin();
   const groups = await getBoardGroups();
 
   return (

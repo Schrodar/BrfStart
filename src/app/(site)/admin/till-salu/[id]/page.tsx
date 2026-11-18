@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getSupportSession } from "@/lib/auth";
+import { getSupportSession, requireAdmin } from "@/lib/auth";
 import { getApartmentAccount, getApartmentById } from "@/lib/data";
 import { formatDate } from "@/lib/utils";
 import { Badge, Card, CardBody, PageHeader } from "@/components/ui";
@@ -22,6 +22,7 @@ interface Props {
 }
 
 export default async function AdminListingEditPage({ params }: Props) {
+  await requireAdmin();
   const { id } = await params;
   const [apartment, account, support] = await Promise.all([
     getApartmentById(id),

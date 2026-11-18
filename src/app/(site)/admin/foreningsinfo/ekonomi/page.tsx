@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { requireAdmin } from "@/lib/auth";
 import { getEconomyFigures } from "@/lib/data";
 import { formatDateTime } from "@/lib/utils";
 import { StaleFiguresNotice } from "@/components/key-figures";
@@ -6,6 +7,7 @@ import { PageHeader } from "@/components/ui";
 import { KeyFiguresForm } from "./key-figures-form";
 
 export default async function AdminEconomyPage() {
+  await requireAdmin();
   const figures = await getEconomyFigures();
 
   return (

@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { requireAdmin } from "@/lib/auth";
 import { getBuildings, getNoticeById } from "@/lib/data";
 import { dateStrSe, lastDaySe } from "@/lib/board-dates";
 import { PageHeader } from "@/components/ui";
@@ -10,6 +11,7 @@ interface Props {
 }
 
 export default async function EditNoticePage({ params }: Props) {
+  await requireAdmin();
   const { id } = await params;
   const [notice, buildings] = await Promise.all([getNoticeById(id), getBuildings()]);
   if (!notice) notFound();

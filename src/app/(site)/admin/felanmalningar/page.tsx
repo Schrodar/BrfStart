@@ -1,3 +1,4 @@
+import { requireAdmin } from "@/lib/auth";
 import {
   getMaintenanceCategoriesWithCounts,
   getMaintenanceRequests,
@@ -10,6 +11,7 @@ import { RequestList } from "./request-list";
 import { SettingsForm } from "./settings-form";
 
 export default async function AdminMaintenancePage() {
+  await requireAdmin();
   const [requests, categories, settings] = await Promise.all([
     getMaintenanceRequests(),
     getMaintenanceCategoriesWithCounts(),

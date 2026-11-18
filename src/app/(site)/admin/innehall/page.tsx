@@ -1,8 +1,10 @@
+import { requireAdmin } from "@/lib/auth";
 import { getSiteContent } from "@/lib/data";
 import { Card, CardBody, PageHeader } from "@/components/ui";
 import { ContentForm } from "./content-form";
 
 export default async function AdminContentPage() {
+  await requireAdmin();
   const content = await getSiteContent();
 
   return (

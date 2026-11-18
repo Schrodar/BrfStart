@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { requireAdmin } from "@/lib/auth";
 import { getAllNews } from "@/lib/data";
 import { formatDate } from "@/lib/utils";
 import {
@@ -10,6 +11,7 @@ import {
 import { deleteNewsAction } from "./actions";
 
 export default async function AdminNewsPage() {
+  await requireAdmin();
   const news = await getAllNews();
 
   return (
