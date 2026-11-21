@@ -3,12 +3,14 @@ import { requireAdmin } from "@/lib/auth";
 import { getApartmentsNotForSale } from "@/lib/data";
 import { buttonClasses, Card, CardBody, EmptyState, PageHeader } from "@/components/ui";
 import { startListingAction } from "../actions";
+import { requireFeature } from "@/lib/site-settings";
 
 /**
  * En annons skapas alltid för en lägenhet som redan finns i registret – därför
  * väljer man här i stället för att mata in lägenhetsuppgifter på nytt.
  */
 export default async function NewListingPage() {
+  await requireFeature("listings");
   await requireAdmin();
   const apartments = await getApartmentsNotForSale();
 

@@ -2,41 +2,51 @@
 
 import Link from "next/link";
 import { getPublishedListings, getPublishedNews, getSiteContent } from "@/lib/data";
+import { getSiteSettings } from "@/lib/site-settings";
 import { Container, Section, SectionHeading } from "@/components/ui";
 import { NewsCard } from "@/components/news-card";
 import { ListingCard } from "@/components/apartment/listing-card";
 
-const quickLinks = [
-  {
-    href: "/felanmalan",
-    title: "Felanmälan",
-    text: "Anmäl fel i fastigheten eller gemensamma utrymmen.",
-  },
-  {
-    href: "/dokument",
-    title: "Dokument",
-    text: "Stadgar, årsredovisning, ordningsregler med mera.",
-  },
-  {
-    href: "/for-maklare",
-    title: "För mäklare",
-    text: "Föreningsfakta för mäklare och spekulanter.",
-  },
-  {
-    href: "/medlem",
-    title: "Medlemssidor",
-    text: "Din lägenhet och föreningens interna dokument.",
-  },
-];
-
 export default async function HomePage() {
+  const { terms, features } = await getSiteSettings();
   const [content, news, listings] = await Promise.all([
     getSiteContent(),
     getPublishedNews(),
-    getPublishedListings(),
+    features.listings ? getPublishedListings() : Promise.resolve([]),
   ]);
   const latest = news.slice(0, 3);
   const forSale = listings.slice(0, 3);
+
+  // Genvägarna följer föreningens typ och brytare: För mäklare bara när sidan
+  // finns, och "Din lägenhet" bara när Min lägenhet finns.
+  const quickLinks = [
+    {
+      href: "/felanmalan",
+      title: "Felanmälan",
+      text: terms.faultReportHint,
+    },
+    {
+      href: "/dokument",
+      title: "Dokument",
+      text: "Stadgar, årsredovisning, ordningsregler med mera.",
+    },
+    ...(features.brokerPage
+      ? [
+          {
+            href: "/for-maklare",
+            title: "För mäklare",
+            text: "Föreningsfakta för mäklare och spekulanter.",
+          },
+        ]
+      : []),
+    {
+      href: "/medlem",
+      title: "Medlemssidor",
+      text: features.floorPlans
+        ? `Din ${terms.unit} och föreningens interna dokument.`
+        : "Era felanmälningar och föreningens interna dokument.",
+    },
+  ];
 
   return (
     <>
@@ -62,7 +72,11 @@ export default async function HomePage() {
 
       {/* Snabblänkar */}
       <Container>
-        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+        <div
+          className={`grid gap-5 sm:grid-cols-2 ${
+            quickLinks.length === 4 ? "lg:grid-cols-4" : "lg:grid-cols-3"
+          }`}
+        >
           {quickLinks.map((link) => (
             <Link
               key={link.href}
@@ -89,7 +103,7 @@ export default async function HomePage() {
               eyebrow="Bostäder"
               title="Till salu"
               href="/till-salu"
-              linkLabel="Alla lägenheter"
+              linkLabel={`Alla ${terms.units}`}
             />
             <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
               {forSale.map((listing) => (

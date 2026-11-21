@@ -7,49 +7,68 @@ import {
   maintenanceStatusLabel,
 } from "@/lib/maintenance-status";
 import { Badge, Card, CardBody } from "@/components/ui";
+import type { FeatureKey } from "@/config/features";
+import type { Terms } from "@/config/terms";
+import { getSiteSettings } from "@/lib/site-settings";
 
-const shortcuts = [
-  {
-    href: "/medlem/min-lagenhet",
-    title: "Min lägenhet",
-    description: "Uppgifter om lägenheten och planritningen.",
-    apartmentOnly: true,
-  },
-  {
-    href: "/medlem/felanmalningar",
-    title: "Felanmälningar",
-    description: "Följ era felanmälningar och se vad styrelsen gjort.",
-    apartmentOnly: false,
-  },
-  {
-    href: "/medlem/dokument",
-    title: "Dokument",
-    description: "Läs styrelseprotokoll och andra interna dokument.",
-    apartmentOnly: false,
-  },
-  {
-    href: "/medlem/salja",
-    title: "Sälja bostaden",
-    description: "Skapa och publicera en annons för lägenheten.",
-    apartmentOnly: true,
-  },
-];
+function shortcutsFor(terms: Terms): {
+  href: string;
+  title: string;
+  description: string;
+  apartmentOnly: boolean;
+  /** Genvägen finns bara när funktionen är påslagen för föreningen. */
+  feature?: FeatureKey;
+}[] {
+  return [
+    {
+      href: "/medlem/min-lagenhet",
+      title: `Min ${terms.unit}`,
+      description: `Uppgifter om ${terms.unitDefinite} och planritningen.`,
+      apartmentOnly: true,
+      feature: "floorPlans",
+    },
+    {
+      href: "/medlem/felanmalningar",
+      title: "Felanmälningar",
+      description: "Följ era felanmälningar och se vad styrelsen gjort.",
+      apartmentOnly: false,
+    },
+    {
+      href: "/medlem/dokument",
+      title: "Dokument",
+      description: "Läs styrelseprotokoll och andra interna dokument.",
+      apartmentOnly: false,
+    },
+    {
+      href: "/medlem/salja",
+      title: "Sälja bostaden",
+      description: `Skapa och publicera en annons för ${terms.unitDefinite}.`,
+      apartmentOnly: true,
+      feature: "listings",
+    },
+  ];
+}
 
 export default async function MemberDashboard() {
   const user = await requireApprovedMember();
   const requests = await getMemberMaintenanceRequests(user.id);
+  const { terms, features } = await getSiteSettings();
   // Det som är värt att se direkt: pågående ärenden, och åtgärdade ärenden
   // man inte sett den nya statusen på än.
   const current = requests.filter(
     (r) => isActiveMaintenanceStatus(r.status) || r.hasUpdate,
   );
-  // Min lägenhet och Sälja hör till lägenhetens konto.
-  const visible = shortcuts.filter((s) => user.apartmentNumber || !s.apartmentOnly);
+  // Min lägenhet och Sälja hör till lägenhetens konto, och finns bara när
+  // funktionerna är påslagna.
+  const visible = shortcutsFor(terms).filter(
+    (s) =>
+      (user.apartmentNumber || !s.apartmentOnly) && (!s.feature || features[s.feature]),
+  );
 
   return (
     <div className="space-y-8">
       <p className="text-sm text-muted">
-        Här hittar du det som bara är för boende i föreningen.
+        Här hittar du det som bara är för {terms.members} i föreningen.
       </p>
 
       {current.length > 0 ? (

@@ -17,6 +17,7 @@ import {
   updateListingAction,
   withdrawListingAction,
 } from "./actions";
+import { requireFeature } from "@/lib/site-settings";
 
 const primary =
   "rounded-md bg-brand-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-700";
@@ -24,6 +25,7 @@ const secondary =
   "rounded-md border border-border px-3 py-1.5 text-sm font-medium hover:bg-black/5";
 
 export default async function SellApartmentPage() {
+  await requireFeature("listings");
   const user = await requireApprovedMember();
   const apartment = await getOwnedApartment(user.id);
   if (!apartment) redirect("/medlem");

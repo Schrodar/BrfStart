@@ -16,12 +16,14 @@ import {
   updateListingAction,
   uploadPhotoAction,
 } from "../actions";
+import { requireFeature } from "@/lib/site-settings";
 
 interface Props {
   params: Promise<{ id: string }>;
 }
 
 export default async function AdminListingEditPage({ params }: Props) {
+  await requireFeature("listings");
   await requireAdmin();
   const { id } = await params;
   const [apartment, account, support] = await Promise.all([

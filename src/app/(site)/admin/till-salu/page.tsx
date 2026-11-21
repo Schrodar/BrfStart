@@ -3,8 +3,10 @@ import { requireAdmin } from "@/lib/auth";
 import { getListings } from "@/lib/data";
 import { Badge, buttonClasses, EmptyState, PageHeader } from "@/components/ui";
 import { formatDate } from "@/lib/utils";
+import { requireFeature } from "@/lib/site-settings";
 
 export default async function AdminListingsPage() {
+  await requireFeature("listings");
   await requireAdmin();
   const listings = await getListings();
 

@@ -3,6 +3,7 @@ import { getAssociationInfo, getAssociationProfile } from "@/lib/data";
 import { hasPropertyManager } from "@/lib/utils";
 import { EmailLink, PhoneLink } from "@/components/association";
 import { Card, CardBody, Container, PageIntro, Section } from "@/components/ui";
+import { requireFeature } from "@/lib/site-settings";
 
 export const metadata: Metadata = {
   title: "För mäklare och köpare",
@@ -20,6 +21,7 @@ function FactRow({ label, value }: { label: string; value: string }) {
 }
 
 export default async function BrokerPage() {
+  await requireFeature("brokerPage");
   const [info, association] = await Promise.all([
     getAssociationInfo(),
     getAssociationProfile(),

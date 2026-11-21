@@ -21,6 +21,7 @@ import {
 import { NewDisplayForm, RegenerateTokenForm } from "./display-forms";
 import { DisplaySettingsForm } from "./settings-form";
 import { deleteNoticeAction, endNoticeAction, revokeDisplayAction } from "./actions";
+import { requireFeature } from "@/lib/site-settings";
 
 type NoticeState = "aktivt" | "kommande" | "avslutat";
 
@@ -42,6 +43,7 @@ const seenFmt = new Intl.DateTimeFormat("sv-SE", {
 });
 
 export default async function AdminBoardsPage() {
+  await requireFeature("displays");
   await requireAdmin();
   const [displays, notices, buildings, settings] = await Promise.all([
     listDisplays(),

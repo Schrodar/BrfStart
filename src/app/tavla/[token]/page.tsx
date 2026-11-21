@@ -1,4 +1,5 @@
 import { DisplayBoard } from "@/components/display/display-board";
+import { requireFeature } from "@/lib/site-settings";
 
 /**
  * Skärmens sida. Den läser ingenting på servern – skärmen hämtar sitt innehåll
@@ -10,6 +11,7 @@ export default async function BoardPage({
 }: {
   params: Promise<{ token: string }>;
 }) {
+  await requireFeature("displays");
   const { token } = await params;
   return <DisplayBoard token={token} />;
 }

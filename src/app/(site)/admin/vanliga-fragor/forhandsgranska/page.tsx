@@ -4,6 +4,7 @@ import { getFaqAdminData } from "@/lib/data";
 import { groupFaq } from "@/lib/faq";
 import { cn } from "@/lib/utils";
 import { FaqPageContent } from "@/components/faq/faq-page";
+import { requireFeature } from "@/lib/site-settings";
 
 interface Props {
   /** ?utkast=nej visar bara det besökarna ser just nu. */
@@ -16,6 +17,7 @@ interface Props {
  * komponent som den publika sidan, i sajtens eget tema.
  */
 export default async function FaqPreviewPage({ searchParams }: Props) {
+  await requireFeature("faq");
   await requireAdmin();
   const [{ categories, items }, { utkast }] = await Promise.all([
     getFaqAdminData(),

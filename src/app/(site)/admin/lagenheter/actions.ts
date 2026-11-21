@@ -33,6 +33,7 @@ import {
 } from "@/lib/storage";
 import type { FormState } from "@/lib/form";
 import { siteOrigin } from "@/lib/site-origin";
+import { assertFeature } from "@/lib/site-settings";
 import type { LetterState } from "./letter-state";
 
 /*
@@ -86,6 +87,7 @@ export async function uploadFloorPlanAction(
   fd: FormData,
 ): Promise<FormState> {
   await requireSupport();
+  await assertFeature("floorPlans");
   const id = aptId(fd);
   const file = fd.get("file") as File | null;
   const err = validateFile(file, FLOORPLAN_TYPES);
@@ -100,6 +102,7 @@ export async function uploadFloorPlanAction(
 
 export async function removeFloorPlanAction(fd: FormData): Promise<void> {
   await requireSupport();
+  await assertFeature("floorPlans");
   const id = aptId(fd);
   const old = await setFloorPlan(id, null);
   if (old) await removeFile(BUCKET_FLOORPLANS, old);

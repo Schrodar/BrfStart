@@ -5,8 +5,10 @@ import { formatDateTime } from "@/lib/utils";
 import { StaleFiguresNotice } from "@/components/key-figures";
 import { PageHeader } from "@/components/ui";
 import { KeyFiguresForm } from "./key-figures-form";
+import { requireFeature } from "@/lib/site-settings";
 
 export default async function AdminEconomyPage() {
+  await requireFeature("keyFigures");
   await requireAdmin();
   const figures = await getEconomyFigures();
 

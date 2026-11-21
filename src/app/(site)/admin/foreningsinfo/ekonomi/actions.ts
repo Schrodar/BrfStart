@@ -14,6 +14,7 @@ import {
 } from "@/lib/key-figures";
 import type { ApartmentArea } from "@/lib/types";
 import type { EconomyFormState } from "./form-state";
+import { assertFeature } from "@/lib/site-settings";
 
 const MAX_APARTMENTS = 2000;
 const MAX_LABEL = 40;
@@ -54,6 +55,7 @@ export async function saveEconomyFiguresAction(
   formData: FormData,
 ): Promise<EconomyFormState> {
   await requireAdmin();
+  await assertFeature("keyFigures");
 
   // Ett misslyckat försök ändrar inte vad som senast sparades.
   const fail = (error: string): EconomyFormState => ({

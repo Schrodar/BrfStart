@@ -4,12 +4,14 @@ import { getFaqAdminData } from "@/lib/data";
 import { buttonClasses, PageHeader } from "@/components/ui";
 import { FaqAdmin } from "./faq-admin";
 import { SavedNotice } from "./saved-notice";
+import { requireFeature } from "@/lib/site-settings";
 
 interface Props {
   searchParams: Promise<{ sparad?: string }>;
 }
 
 export default async function AdminFaqPage({ searchParams }: Props) {
+  await requireFeature("faq");
   // Även här, inte bara i adminlayouten: en layout körs inte om vid navigering
   // mellan sidor, så sidan som hämtar utkasten kontrollerar själv.
   await requireAdmin();

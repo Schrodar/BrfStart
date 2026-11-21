@@ -20,12 +20,15 @@ import {
 } from "@/lib/storage";
 import type { FormState } from "@/lib/form";
 import { canEditListing, LOCKED_WHILE_PUBLISHED } from "@/lib/listing-rules";
+import { assertFeature } from "@/lib/site-settings";
 
 const str = (fd: FormData, key: string) => String(fd.get(key) ?? "");
 
 /** Lägenheten slås alltid upp från inloggningen, aldrig från formuläret. */
 async function myApartment() {
   const user = await requireApprovedMember();
+  // Min lägenhet hör till planritningarna, som kan vara avstängda för föreningen.
+  await assertFeature("floorPlans");
   const apartment = await getOwnedApartment(user.id);
   return { user, apartment };
 }

@@ -5,7 +5,9 @@ import {
   type SubNavItem,
 } from "@/components/layout/sub-nav";
 import { requireApprovedMember } from "@/lib/auth";
+import { unitName } from "@/config/terms";
 import { getMemberMaintenanceSummary } from "@/lib/data";
+import { getSiteSettings } from "@/lib/site-settings";
 import type { MemberMaintenanceSummary } from "@/lib/types";
 
 /**
@@ -33,20 +35,24 @@ export default async function MemberLayout({
 }) {
   const user = await requireApprovedMember();
   const maintenance = await getMemberMaintenanceSummary(user.id);
+  const { terms, features } = await getSiteSettings();
   // Lägenhetens konto har en lägenhet. Styrelsens personliga konton har det
-  // inte – de ser Översikt, Felanmälningar och Dokument.
+  // inte – de ser Översikt, Felanmälningar och Dokument. Min lägenhet och
+  // Sälja finns bara när planritningarna och Till salu är påslagna.
   const apartment = user.apartmentNumber;
+  const myHome = Boolean(apartment) && features.floorPlans;
+  const sell = Boolean(apartment) && features.listings;
 
   const memberNav: SubNavItem[] = [
     { href: "/medlem", label: "Översikt" },
-    ...(apartment ? [{ href: "/medlem/min-lagenhet", label: "Min lägenhet" }] : []),
+    ...(myHome ? [{ href: "/medlem/min-lagenhet", label: `Min ${terms.unit}` }] : []),
     {
       href: "/medlem/felanmalningar",
       label: "Felanmälningar",
       badge: maintenanceBadge(maintenance),
     },
     { href: "/medlem/dokument", label: "Dokument" },
-    ...(apartment ? [{ href: "/medlem/salja", label: "Sälja bostaden" }] : []),
+    ...(sell ? [{ href: "/medlem/salja", label: "Sälja bostaden" }] : []),
   ];
 
   return (
@@ -54,7 +60,7 @@ export default async function MemberLayout({
       <Container className="pt-10 sm:pt-12">
         <p className="eyebrow">Mina sidor</p>
         <h1 className="title-section mt-3">
-          {apartment ? `Lägenhet ${apartment}` : `Hej ${user.fullName.split(" ")[0]}!`}
+          {apartment ? unitName(terms, apartment) : `Hej ${user.fullName.split(" ")[0]}!`}
         </h1>
         <div className="mt-6 border-b border-border">
           <SubNav items={memberNav} label="Mina sidor" />

@@ -13,8 +13,10 @@ import {
   uploadFloorPlanAction,
   uploadPhotoAction,
 } from "./actions";
+import { requireFeature } from "@/lib/site-settings";
 
 export default async function MyApartmentPage() {
+  await requireFeature("floorPlans");
   const user = await requireApprovedMember();
   // Lägenheten hör till kontot – den skapas aldrig och tas aldrig över via ett
   // nummer. Konton utan lägenhet (styrelsens) har ingen Min lägenhet.

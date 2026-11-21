@@ -1,21 +1,44 @@
 import { Container } from "@/components/ui";
 import { SubNav, type SubNavItem } from "@/components/layout/sub-nav";
 import { getSupportSession, requireAdmin } from "@/lib/auth";
+import { getSiteSettings, type SiteSettings } from "@/lib/site-settings";
 import { formatDateTime } from "@/lib/utils";
 import { endSupportAction } from "./support/actions";
 
 /**
- * Menyn. Hus, lägenheter och koderna sköts av plattformsägaren (JnM) i ett
+ * Fastighetsfliken. Registret (hus och lägenheter, eller områden och
+ * fastigheter) och koderna sköts av plattformsägaren (JnM) i supportläget. Till
+ * salu och Trapphustavlor finns bara när brytarna är påslagna. Utan innehåll
+ * ingen flik, och med ett enda innehåll ingen undermeny.
+ */
+function propertyNav(
+  support: boolean,
+  { terms, features }: SiteSettings,
+): SubNavItem | null {
+  const items: SubNavItem[] = [
+    ...(support ? [{ href: "/admin/lagenheter", label: terms.registerTitle }] : []),
+    ...(features.listings ? [{ href: "/admin/till-salu", label: "Till salu" }] : []),
+    ...(features.displays ? [{ href: "/admin/tavlor", label: "Trapphustavlor" }] : []),
+  ];
+  if (items.length === 0) return null;
+  if (items.length === 1) return items[0];
+  return { href: items[0].href, label: "Fastigheten", children: items };
+}
+
+/**
+ * Menyn. Registret och koderna sköts av plattformsägaren (JnM) i ett
  * supportläge – styrelsen ser varken fliken eller sidorna, som själva kräver
  * requireSupport(). Konton, där lägenheternas konton får admin-rätt, ser både
- * styrelsen och JnM.
+ * styrelsen och JnM. Funktioner som är avstängda för föreningen har ingen flik.
  */
-function adminNav(support: boolean): SubNavItem[] {
+function adminNav(support: boolean, settings: SiteSettings): SubNavItem[] {
+  const { features } = settings;
+  const property = propertyNav(support, settings);
   return [
     { href: "/admin", label: "Översikt" },
     { href: "/admin/nyheter", label: "Nyheter" },
     { href: "/admin/dokument", label: "Dokument" },
-    { href: "/admin/vanliga-fragor", label: "Vanliga frågor" },
+    ...(features.faq ? [{ href: "/admin/vanliga-fragor", label: "Vanliga frågor" }] : []),
     {
       href: "/admin/styrelse",
       label: "Styrelse",
@@ -30,7 +53,9 @@ function adminNav(support: boolean): SubNavItem[] {
       children: [
         { href: "/admin/foreningsinfo", label: "Fakta" },
         { href: "/admin/foreningsinfo/kontakt", label: "Namn och kontakt" },
-        { href: "/admin/foreningsinfo/ekonomi", label: "Ekonomi" },
+        ...(features.keyFigures
+          ? [{ href: "/admin/foreningsinfo/ekonomi", label: "Ekonomi" }]
+          : []),
         { href: "/admin/innehall", label: "Innehåll" },
       ],
     },
@@ -42,17 +67,7 @@ function adminNav(support: boolean): SubNavItem[] {
         { href: "/admin/felanmalningar/mote", label: "Mötesläge" },
       ],
     },
-    {
-      href: support ? "/admin/lagenheter" : "/admin/till-salu",
-      label: "Fastigheten",
-      children: [
-        ...(support
-          ? [{ href: "/admin/lagenheter", label: "Hus och lägenheter" }]
-          : []),
-        { href: "/admin/till-salu", label: "Till salu" },
-        { href: "/admin/tavlor", label: "Trapphustavlor" },
-      ],
-    },
+    ...(property ? [property] : []),
     { href: "/admin/supportlogg", label: "Supportlogg" },
   ];
 }
@@ -64,6 +79,7 @@ export default async function AdminLayout({
 }) {
   const user = await requireAdmin();
   const support = await getSupportSession();
+  const settings = await getSiteSettings();
 
   return (
     // theme-admin återställer adminpanelens neutrala färger, kanter, skuggor och
@@ -98,7 +114,7 @@ export default async function AdminLayout({
             {user.fullName}
           </h1>
           <div className="mt-4">
-            <SubNav items={adminNav(Boolean(support))} label="Adminmeny" />
+            <SubNav items={adminNav(Boolean(support), settings)} label="Adminmeny" />
           </div>
         </Container>
       </div>

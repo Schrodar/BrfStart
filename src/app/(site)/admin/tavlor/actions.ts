@@ -29,6 +29,7 @@ import {
 import { endOfDaySe, startOfDaySe } from "@/lib/board-dates";
 import { REFRESH_OPTIONS } from "@/lib/board";
 import type { FormState } from "@/lib/form";
+import { assertFeature } from "@/lib/site-settings";
 
 function revalidate() {
   revalidatePath("/admin/tavlor");
@@ -74,6 +75,7 @@ export async function createDisplayAction(
   formData: FormData,
 ): Promise<DisplayLinkState> {
   await requireAdmin();
+  await assertFeature("displays");
   const parsed = displaySchema.safeParse({ name: formData.get("name") });
   if (!parsed.success) return { error: parsed.error.issues[0]?.message };
 
@@ -90,6 +92,7 @@ export async function regenerateDisplayTokenAction(
   formData: FormData,
 ): Promise<DisplayLinkState> {
   await requireAdmin();
+  await assertFeature("displays");
   const id = String(formData.get("id") ?? "");
   const token = await regenerateDisplayToken(id);
   revalidate();
@@ -102,6 +105,7 @@ export async function regenerateDisplayTokenAction(
 
 export async function updateDisplayAction(formData: FormData): Promise<void> {
   await requireAdmin();
+  await assertFeature("displays");
   const parsed = displaySchema.safeParse({ name: formData.get("name") });
   if (!parsed.success) return;
   await updateDisplay(String(formData.get("id") ?? ""), {
@@ -113,6 +117,7 @@ export async function updateDisplayAction(formData: FormData): Promise<void> {
 
 export async function revokeDisplayAction(formData: FormData): Promise<void> {
   await requireAdmin();
+  await assertFeature("displays");
   await revokeDisplay(String(formData.get("id") ?? ""));
   revalidate();
 }
@@ -139,6 +144,7 @@ export async function updateDisplaySettingsAction(
   formData: FormData,
 ): Promise<FormState> {
   await requireAdmin();
+  await assertFeature("displays");
   const parsed = settingsSchema.safeParse({
     showNews: formData.get("showNews") === "on",
     nightOff: formData.get("nightOff") === "on",
@@ -235,6 +241,7 @@ export async function createNoticeAction(
   formData: FormData,
 ): Promise<FormState> {
   await requireAdmin();
+  await assertFeature("displays");
   const parsed = await parseNotice(formData);
   if (!parsed.ok) return { error: parsed.error };
   const file = imageFile(formData);
@@ -256,6 +263,7 @@ export async function updateNoticeAction(
   formData: FormData,
 ): Promise<FormState> {
   await requireAdmin();
+  await assertFeature("displays");
   const id = String(formData.get("id") ?? "");
   const parsed = await parseNotice(formData);
   if (!parsed.ok) return { error: parsed.error };
@@ -270,12 +278,14 @@ export async function updateNoticeAction(
 
 export async function endNoticeAction(formData: FormData): Promise<void> {
   await requireAdmin();
+  await assertFeature("displays");
   await endNotice(String(formData.get("id") ?? ""));
   revalidate();
 }
 
 export async function deleteNoticeAction(formData: FormData): Promise<void> {
   await requireAdmin();
+  await assertFeature("displays");
   const imagePath = await deleteNotice(String(formData.get("id") ?? ""));
   if (imagePath) await removeFile(BUCKET_NEWS, imagePath);
   revalidate();

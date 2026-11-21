@@ -3,6 +3,7 @@ import { getFaqCategories } from "@/lib/data";
 import { PageHeader } from "@/components/ui";
 import { createFaqItemAction } from "../actions";
 import { FaqForm } from "../faq-form";
+import { requireFeature } from "@/lib/site-settings";
 
 interface Props {
   /** ?kategori=<id> väljer kategorin i förväg – från länken i en tom kategori. */
@@ -10,6 +11,7 @@ interface Props {
 }
 
 export default async function NewFaqPage({ searchParams }: Props) {
+  await requireFeature("faq");
   await requireAdmin();
   const [categories, { kategori }] = await Promise.all([getFaqCategories(), searchParams]);
   const preselected = categories.some((c) => c.id === kategori) ? kategori : "";

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { getPublishedListings } from "@/lib/data";
 import { Container, EmptyState, PageIntro, Section } from "@/components/ui";
 import { ListingCard } from "@/components/apartment/listing-card";
+import { requireFeature } from "@/lib/site-settings";
 
 export const metadata: Metadata = {
   title: "Till salu",
@@ -9,6 +10,7 @@ export const metadata: Metadata = {
 };
 
 export default async function ForSalePage() {
+  await requireFeature("listings");
   const listings = await getPublishedListings();
 
   return (

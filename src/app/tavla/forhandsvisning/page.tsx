@@ -1,6 +1,7 @@
 import { requireAdmin } from "@/lib/auth";
 import { getBoardData, getBuildingById } from "@/lib/data";
 import { BoardPreview } from "@/components/display/live-board";
+import { requireFeature } from "@/lib/site-settings";
 
 /**
  * Styrelsens förhandsvisning av tavlan, med samma innehåll som en skärm i det
@@ -15,6 +16,7 @@ export default async function BoardPreviewPage({
 }: {
   searchParams: Promise<{ hus?: string }>;
 }) {
+  await requireFeature("displays");
   await requireAdmin();
   const { hus } = await searchParams;
   const building = hus ? await getBuildingById(hus) : null;

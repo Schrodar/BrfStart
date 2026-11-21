@@ -1,25 +1,37 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { buildNavGroups, navGroupTitle } from "@/config/site";
 import { getAssociationInfo, getEconomyFigures } from "@/lib/data";
 import { publishedFigures } from "@/lib/key-figures";
+import { getSiteSettings, isEnabled } from "@/lib/site-settings";
 import { KeyFiguresCard } from "@/components/key-figures";
 import { Card, CardBody, Container, PageIntro, Section } from "@/components/ui";
 
-export const metadata: Metadata = {
-  title: "Föreningens ekonomi",
-  description: "Föreningens nyckeltal, avgifter och underhåll.",
-};
+/** Utan bostadsrätternas nyckeltal handlar sidan om avgiften och ekonomin. */
+export async function generateMetadata(): Promise<Metadata> {
+  return {
+    title: "Föreningens ekonomi",
+    description: (await isEnabled("keyFigures"))
+      ? "Föreningens nyckeltal, avgifter och underhåll."
+      : "Föreningens avgift, ekonomi och underhåll.",
+  };
+}
 
 /**
  * Nyckeltalen (Admin → Ekonomi) och de ekonomirelaterade fälten ur
  * Föreningsinfo. Det som inte är ifyllt hoppas över – hellre kort än påhittad.
+ * Nyckeltalen visas bara när brytaren keyFigures är påslagen.
  */
 export default async function EkonomiPage() {
-  const [info, economy] = await Promise.all([
+  const [info, economy, settings] = await Promise.all([
     getAssociationInfo(),
     getEconomyFigures(),
+    getSiteSettings(),
   ]);
-  const figures = publishedFigures(economy);
+  const keyFigures = settings.features.keyFigures;
+  const figures = keyFigures ? publishedFigures(economy) : [];
+  // Sidan ligger under Köpa bostad, eller under Om föreningen när den gruppen saknas.
+  const eyebrow = navGroupTitle(buildNavGroups(settings), "/ekonomi") ?? "Om föreningen";
 
   const blocks = [
     { title: "Avgiften", body: info.feesInfo },
@@ -30,13 +42,19 @@ export default async function EkonomiPage() {
     <Section>
       <Container>
         <PageIntro
-          eyebrow="Köpa bostad"
+          eyebrow={eyebrow}
           title="Föreningens ekonomi"
-          description="Nyckeltal, avgiftsnivå, vad som ingår och planerat underhåll."
+          description={
+            keyFigures
+              ? "Nyckeltal, avgiftsnivå, vad som ingår och planerat underhåll."
+              : "Avgiften, ekonomin i korthet och planerat underhåll."
+          }
         />
 
         <div className="mt-12 max-w-2xl space-y-8">
-          <KeyFiguresCard figures={figures} fiscalYear={economy.fiscalYear} />
+          {keyFigures ? (
+            <KeyFiguresCard figures={figures} fiscalYear={economy.fiscalYear} />
+          ) : null}
 
           {blocks.length === 0 && figures.length === 0 ? (
             <Card>

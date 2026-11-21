@@ -6,6 +6,7 @@ import { getAssociationProfile, getListingById } from "@/lib/data";
 import { shortNameOf } from "@/lib/utils";
 import { Card, CardBody, Container, Section } from "@/components/ui";
 import { Prose } from "@/components/prose";
+import { requireFeature } from "@/lib/site-settings";
 
 interface Props {
   params: Promise<{ id: string }>;
@@ -38,6 +39,7 @@ function Fact({ label, value }: { label: string; value: string }) {
 }
 
 export default async function ListingPage({ params }: Props) {
+  await requireFeature("listings");
   const { id } = await params;
   const [listing, association] = await Promise.all([
     getListingById(id),

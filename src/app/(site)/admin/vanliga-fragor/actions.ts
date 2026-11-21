@@ -28,6 +28,7 @@ import {
   FAQ_QUESTION_MIN,
 } from "@/lib/faq";
 import type { FormState } from "@/lib/form";
+import { assertFeature } from "@/lib/site-settings";
 
 /**
  * Vanliga frågor i admin. Varje action kräver godkänd admin (eller supportläge)
@@ -124,6 +125,7 @@ export async function createFaqItemAction(
   formData: FormData,
 ): Promise<FormState> {
   await requireAdmin();
+  await assertFeature("faq");
   const input = await parseItem(formData);
   if (!input.ok) return { error: input.error };
 
@@ -138,6 +140,7 @@ export async function updateFaqItemAction(
   formData: FormData,
 ): Promise<FormState> {
   await requireAdmin();
+  await assertFeature("faq");
   const itemId = id.safeParse(text(formData, "id"));
   if (!itemId.success) return { error: "Frågan hittades inte. Gå tillbaka till listan och försök igen." };
 
@@ -156,6 +159,7 @@ export async function setFaqItemPublishedAction(
   published: boolean,
 ): Promise<FormState> {
   await requireAdmin();
+  await assertFeature("faq");
   const parsed = z.object({ itemId: id, published: z.boolean() }).safeParse({ itemId, published });
   if (!parsed.success) return { error: "Ogiltig begäran. Ladda om sidan." };
 
@@ -172,6 +176,7 @@ export async function setFaqItemPublishedAction(
 /** Anropas efter att admin svarat ja på frågan i webbläsaren. */
 export async function deleteFaqItemAction(itemId: string): Promise<FormState> {
   await requireAdmin();
+  await assertFeature("faq");
   const parsed = id.safeParse(itemId);
   if (!parsed.success) return { error: "Ogiltig begäran. Ladda om sidan." };
 
@@ -190,6 +195,7 @@ export async function reorderFaqItemsAction(
   orderedIds: string[],
 ): Promise<FormState> {
   await requireAdmin();
+  await assertFeature("faq");
   const parsed = z
     .object({ categoryId: id.nullable(), orderedIds: idList })
     .safeParse({ categoryId, orderedIds });
@@ -210,6 +216,7 @@ export async function createFaqCategoryAction(
   formData: FormData,
 ): Promise<FormState> {
   await requireAdmin();
+  await assertFeature("faq");
   const name = categoryName.safeParse(cleanLine(text(formData, "name")));
   if (!name.success) return { error: firstError(name.error) };
 
@@ -224,6 +231,7 @@ export async function renameFaqCategoryAction(
   formData: FormData,
 ): Promise<FormState> {
   await requireAdmin();
+  await assertFeature("faq");
   const categoryId = id.safeParse(text(formData, "id"));
   if (!categoryId.success) return { error: "Kategorin hittades inte. Ladda om sidan." };
   const name = categoryName.safeParse(cleanLine(text(formData, "name")));
@@ -237,6 +245,7 @@ export async function renameFaqCategoryAction(
 
 export async function reorderFaqCategoriesAction(orderedIds: string[]): Promise<FormState> {
   await requireAdmin();
+  await assertFeature("faq");
   const parsed = idList.safeParse(orderedIds);
   if (!parsed.success) return { error: "Ogiltig begäran. Ladda om sidan." };
 
@@ -255,6 +264,7 @@ export async function deleteFaqCategoryAction(
   formData: FormData,
 ): Promise<FormState> {
   await requireAdmin();
+  await assertFeature("faq");
   const parsed = z
     .object({ categoryId: id, moveTo: z.union([z.literal(""), id]) })
     .safeParse({ categoryId: text(formData, "id"), moveTo: text(formData, "moveTo") });

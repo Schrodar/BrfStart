@@ -5,12 +5,14 @@ import { dateStrSe, lastDaySe } from "@/lib/board-dates";
 import { PageHeader } from "@/components/ui";
 import { NoticeForm } from "../../notice-form";
 import { updateNoticeAction } from "../../actions";
+import { requireFeature } from "@/lib/site-settings";
 
 interface Props {
   params: Promise<{ id: string }>;
 }
 
 export default async function EditNoticePage({ params }: Props) {
+  await requireFeature("displays");
   await requireAdmin();
   const { id } = await params;
   const [notice, buildings] = await Promise.all([getNoticeById(id), getBuildings()]);

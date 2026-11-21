@@ -32,7 +32,8 @@ export default async function AboutPage() {
   const readMore = ["/fastigheten", "/styrelse", "/stadgar", "/ekonomi"].flatMap(
     (href) => navItems.filter((item) => item.href === href),
   );
-  const figures = publishedFigures(economy);
+  // Bostadsrätternas nyckeltal visas bara när brytaren keyFigures är påslagen.
+  const figures = settings.features.keyFigures ? publishedFigures(economy) : [];
 
   const facts: { label: string; value: string }[] = [
     { label: "Byggår", value: info.builtYear ? String(info.builtYear) : "" },

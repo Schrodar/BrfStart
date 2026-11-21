@@ -14,6 +14,7 @@ import {
 } from "@/lib/data";
 import type { FormState } from "@/lib/form";
 import { canEditListing, LOCKED_WHILE_PUBLISHED } from "@/lib/listing-rules";
+import { assertFeature } from "@/lib/site-settings";
 
 const str = (fd: FormData, key: string) => String(fd.get(key) ?? "");
 
@@ -29,6 +30,8 @@ const NO_APARTMENT = "Kontot hör inte till någon lägenhet.";
  */
 async function mine() {
   const user = await requireApprovedMember();
+  // Sälja bostaden hör till Till salu, som kan vara avstängd för föreningen.
+  await assertFeature("listings");
   const apartment = await getOwnedApartment(user.id);
   return { user, apartment };
 }

@@ -23,6 +23,7 @@ import {
   validateFile,
 } from "@/lib/storage";
 import type { FormState } from "@/lib/form";
+import { assertFeature } from "@/lib/site-settings";
 
 const str = (fd: FormData, key: string) => String(fd.get(key) ?? "");
 const aptId = (fd: FormData) => String(fd.get("apartmentId") ?? "");
@@ -45,6 +46,7 @@ function revalidate(id?: string) {
 /** Påbörjar en annons och går direkt vidare till den. */
 export async function startListingAction(fd: FormData): Promise<void> {
   await requireAdmin();
+  await assertFeature("listings");
   const id = aptId(fd);
   await startListing(id);
   revalidate(id);
@@ -56,6 +58,7 @@ export async function updateListingAction(
   fd: FormData,
 ): Promise<FormState> {
   await requireAdmin();
+  await assertFeature("listings");
   const id = aptId(fd);
   await updateListing(id, {
     price: str(fd, "price"),
@@ -74,6 +77,7 @@ export async function updateListingAction(
 
 export async function publishAction(fd: FormData): Promise<void> {
   await requireAdmin();
+  await assertFeature("listings");
   const id = aptId(fd);
   await publishListing(id);
   revalidate(id);
@@ -81,6 +85,7 @@ export async function publishAction(fd: FormData): Promise<void> {
 
 export async function unpublishAction(fd: FormData): Promise<void> {
   await requireAdmin();
+  await assertFeature("listings");
   const id = aptId(fd);
   await unpublishListing(id);
   revalidate(id);
@@ -89,6 +94,7 @@ export async function unpublishAction(fd: FormData): Promise<void> {
 /** Avslutar försäljningen. Lägenheten och dess foton finns kvar i registret. */
 export async function endListingAction(fd: FormData): Promise<void> {
   await requireAdmin();
+  await assertFeature("listings");
   const id = aptId(fd);
   await endListing(id);
   revalidate(id);
@@ -100,6 +106,7 @@ export async function uploadPhotoAction(
   fd: FormData,
 ): Promise<FormState> {
   await requireAdmin();
+  await assertFeature("listings");
   const id = aptId(fd);
   const file = fd.get("file") as File | null;
   const err = validateFile(file, IMAGE_TYPES);
@@ -113,6 +120,7 @@ export async function uploadPhotoAction(
 
 export async function removePhotoAction(fd: FormData): Promise<void> {
   await requireAdmin();
+  await assertFeature("listings");
   const id = aptId(fd);
   const path = await removePhoto(String(fd.get("photoId") ?? ""));
   if (path) await removeFile(BUCKET_PHOTOS, path);
@@ -126,6 +134,7 @@ export async function removePhotoAction(fd: FormData): Promise<void> {
  */
 export async function completeSaleAction(fd: FormData): Promise<void> {
   await requireAdmin();
+  await assertFeature("listings");
   const id = aptId(fd);
   await endApartmentOwnership(id);
   revalidate(id);
@@ -138,6 +147,7 @@ export async function completeSaleAction(fd: FormData): Promise<void> {
  */
 export async function setListingPermissionAction(fd: FormData): Promise<void> {
   await requireAdmin();
+  await assertFeature("listings");
   const id = aptId(fd);
   const account = await getApartmentAccount(id);
   if (!account) return;

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getPublicFloorPlanPath } from "@/lib/data";
+import { isEnabled } from "@/lib/site-settings";
 import { BUCKET_FLOORPLANS, getSignedUrl } from "@/lib/storage";
 
 /**
@@ -21,6 +22,10 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> },
 ) {
   const { id } = await params;
+  // Till salu kan vara avstängd för föreningen (src/config/features.ts).
+  if (!(await isEnabled("listings"))) {
+    return new NextResponse("Hittades inte", { status: 404 });
+  }
 
   const path = await getPublicFloorPlanPath(id);
   if (!path) return new NextResponse("Hittades inte", { status: 404 });
