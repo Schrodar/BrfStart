@@ -9,7 +9,9 @@ import {
   getUnassignedApartments,
 } from "@/lib/data";
 import type { Apartment } from "@/lib/types";
+import type { AssociationKind } from "@/config/features";
 import { floorLabel, formatApartmentNumber } from "@/lib/numbering";
+import { getSiteSettings } from "@/lib/site-settings";
 import { Badge, Card, CardBody, EmptyState, PageHeader } from "@/components/ui";
 import { BulkAddForm } from "../../bulk-add-form";
 import { CodeSection } from "../../code-section";
@@ -26,10 +28,12 @@ function ApartmentTable({
   apartments,
   buildings,
   currentBuildingId,
+  kind,
 }: {
   apartments: Apartment[];
   buildings: { id: string; name: string }[];
   currentBuildingId: string | null;
+  kind: AssociationKind;
 }) {
   return (
     <div className="overflow-x-auto rounded-card border border-border bg-surface">
@@ -49,7 +53,7 @@ function ApartmentTable({
             <tr key={a.id}>
               <td className="px-4 py-3">
                 <span className="font-medium text-foreground">
-                  {formatApartmentNumber(a.number, a.standardNumber)}
+                  {formatApartmentNumber(kind, a.number, a.standardNumber)}
                 </span>
                 {a.forSale ? (
                   <Badge tone="brand" className="ml-2">
@@ -100,10 +104,11 @@ export default async function BuildingPage({ params }: Props) {
   const { id } = await params;
   const unassignedView = id === UNASSIGNED;
 
-  const [building, buildings, profile] = await Promise.all([
+  const [building, buildings, profile, { kind }] = await Promise.all([
     unassignedView ? Promise.resolve(null) : getBuildingById(id),
     getBuildings(),
     getAssociationProfile(),
+    getSiteSettings(),
   ]);
   if (!unassignedView && !building) notFound();
 
@@ -143,6 +148,7 @@ export default async function BuildingPage({ params }: Props) {
           apartments={apartments}
           buildings={buildings}
           currentBuildingId={unassignedView ? null : id}
+          kind={kind}
         />
       )}
 

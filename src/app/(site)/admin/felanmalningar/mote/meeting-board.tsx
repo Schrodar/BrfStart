@@ -20,6 +20,8 @@ import {
   SubmitButton,
 } from "@/components/ui";
 import { cn, formatDate } from "@/lib/utils";
+import { unitName } from "@/config/terms";
+import { useTerms } from "@/components/site-settings-provider";
 import { updateRequestAction } from "../actions";
 import { ReplyEmailButton, RequestFields } from "../request-fields";
 import { Timeline } from "../request-list";
@@ -214,6 +216,7 @@ function MeetingRow({
   /** Kom in en tidigare månad och är inte åtgärdat än. */
   carriedOver: boolean;
 }) {
+  const terms = useTerms();
   const [open, setOpen] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
   const [state, action] = useActionState<FormState, FormData>(
@@ -245,7 +248,7 @@ function MeetingRow({
             {carriedOver ? <span>Från en tidigare månad</span> : null}
             {request.assignedTo ? <span>Utförs av {request.assignedTo}</span> : null}
             {request.reporterApartment ? (
-              <span>Lägenhet {request.reporterApartment}</span>
+              <span>{unitName(terms, request.reporterApartment)}</span>
             ) : request.memberId ? (
               <span>Inloggad anmälare</span>
             ) : null}

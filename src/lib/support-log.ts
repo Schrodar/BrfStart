@@ -1,4 +1,6 @@
 import { cache } from "react";
+import { parseAssociationKind } from "@/config/features";
+import { TERMS, type Terms } from "@/config/terms";
 import { prisma } from "@/lib/prisma";
 
 /**
@@ -58,6 +60,7 @@ const MODELS: Record<string, { label: string; nameField?: string }> = {
   MaintenanceCategory: { label: "felanmälningskategori", nameField: "name" },
   MaintenanceSettings: { label: "texter på felanmälningssidan" },
   MaintenanceRequest: { label: "felanmälan", nameField: "location" },
+  // Hus/område och lägenhet/fastighet följer föreningens typ – se TYPED_LABELS.
   Building: { label: "hus", nameField: "name" },
   Apartment: { label: "lägenhet", nameField: "number" },
   ApartmentPhoto: { label: "lägenhetsbild" },
@@ -159,7 +162,7 @@ export async function recordSupportChange(input: {
         associationId,
         action: "support.change",
         target: actor.sessionId,
-        summary: describe(model, verb, row),
+        summary: describe(model, verb, row, await typedLabel(model, associationId)),
       },
     });
   } catch (error) {
@@ -167,9 +170,30 @@ export async function recordSupportChange(input: {
   }
 }
 
+/** Tabeller vars namn följer föreningens typ: hus/område, lägenhet/fastighet. */
+const TYPED_LABELS: Record<string, (terms: Terms) => string> = {
+  Building: (terms) => terms.group,
+  Apartment: (terms) => terms.unit,
+};
+
+/**
+ * Namnet enligt föreningens typ, eller undefined för övriga tabeller. Typen
+ * hämtas med bas-`prisma` (se ovan) och bara för de här tabellerna.
+ */
+async function typedLabel(model: string, associationId: string): Promise<string | undefined> {
+  const label = TYPED_LABELS[model];
+  if (!label) return undefined;
+  const association = await prisma.association.findUnique({
+    where: { id: associationId },
+    select: { kind: true },
+  });
+  return label(TERMS[parseAssociationKind(association?.kind)]);
+}
+
 /** "Ändrade nyhet ”Vårstädning”" – eller bara "Ändrade föreningsfakta". */
-function describe(model: string, verb: string, row: Row): string {
-  const { label, nameField } = MODELS[model];
+function describe(model: string, verb: string, row: Row, typed?: string): string {
+  const { nameField } = MODELS[model];
+  const label = typed ?? MODELS[model].label;
   const raw = nameField ? row?.[nameField] : undefined;
   const name = typeof raw === "string" ? raw.trim() : "";
   return name ? `${verb} ${label} ”${name}”` : `${verb} ${label}`;

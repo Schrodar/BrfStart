@@ -3,6 +3,8 @@ import { Prisma } from "@prisma/client";
 import { getTenantDb } from "@/lib/tenant";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { compareApartmentNumbers } from "@/lib/numbering";
+import { unitName } from "@/config/terms";
+import { getSiteSettings } from "@/lib/site-settings";
 import { releaseApartment } from "./apartments";
 import { findAuthUserId } from "./auth-users";
 
@@ -196,11 +198,13 @@ export async function redeemAccessCode(
     select: { id: true },
   });
   if (!member) {
+    const { terms } = await getSiteSettings();
     member = await db.member.create({
       data: {
         associationId,
         email,
-        fullName: `Lägenhet ${apartment.number}`,
+        // "Lägenhet 23" / "Fastighet 23" – efter föreningens typ.
+        fullName: unitName(terms, apartment.number),
         apartment: apartment.number,
         role: "member",
         status: "approved",
@@ -372,8 +376,9 @@ export async function syncApartmentAccountName(apartmentId: string): Promise<voi
   });
   const owner = apartment?.owner;
   if (!apartment || !owner || !isApartmentAccountEmail(owner.email)) return;
+  const { terms } = await getSiteSettings();
   await db.member.updateMany({
     where: { id: owner.id },
-    data: { fullName: `Lägenhet ${apartment.number}`, apartment: apartment.number },
+    data: { fullName: unitName(terms, apartment.number), apartment: apartment.number },
   });
 }

@@ -5,6 +5,7 @@ import { useActionState } from "react";
 import { useFormStatus } from "react-dom";
 import { loginAction, type AuthState } from "@/lib/actions/auth";
 import { Button, Field, FormError, Input } from "@/components/ui";
+import { useTerms } from "@/components/site-settings-provider";
 
 function SubmitButton() {
   const { pending } = useFormStatus();
@@ -17,6 +18,7 @@ function SubmitButton() {
 
 export function LoginForm({ next }: { next: string | null }) {
   const [state, action] = useActionState<AuthState, FormData>(loginAction, {});
+  const terms = useTerms();
 
   return (
     <form action={action} className="space-y-5">
@@ -26,10 +28,10 @@ export function LoginForm({ next }: { next: string | null }) {
       {next ? <input type="hidden" name="next" value={next} /> : null}
 
       <Field
-        label="Lägenhetsnummer"
+        label={terms.UnitNumber}
         htmlFor="identifier"
         required
-        hint="Står i brevet från föreningen. Styrelsen loggar in med sin e-post."
+        hint={terms.loginHint}
       >
         <Input
           id="identifier"

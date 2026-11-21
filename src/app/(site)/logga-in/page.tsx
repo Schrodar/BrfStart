@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Card, CardBody, Container, Section } from "@/components/ui";
+import { getSiteSettings } from "@/lib/site-settings";
 import { getCurrentUser } from "@/lib/auth";
 import { safeNextPath } from "@/lib/utils";
 import { LoginForm } from "./login-form";
@@ -14,9 +15,10 @@ export default async function LoginPage({
 }: {
   searchParams: Promise<{ next?: string }>;
 }) {
-  const [user, params] = await Promise.all([
+  const [user, params, { terms }] = await Promise.all([
     getCurrentUser(),
     searchParams,
+    getSiteSettings(),
   ]);
   // requireAdmin/requireApprovedMember skickar hit med ?next=<skyddad sida>.
   // Ett konto som inte är godkänt skickas inte vidare – då skulle det studsa
@@ -33,7 +35,7 @@ export default async function LoginPage({
           Logga in
         </h1>
         <p className="mt-2 text-center text-sm text-muted">
-          För boende och styrelse i föreningen.
+          För {terms.members} och styrelse i föreningen.
         </p>
         <Card className="mt-6">
           <CardBody>

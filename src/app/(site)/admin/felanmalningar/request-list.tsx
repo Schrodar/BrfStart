@@ -26,6 +26,8 @@ import {
   SubmitButton,
 } from "@/components/ui";
 import { cn } from "@/lib/utils";
+import { unitName } from "@/config/terms";
+import { useTerms } from "@/components/site-settings-provider";
 import { updateRequestAction } from "./actions";
 import { ReplyEmailButton, RequestFields } from "./request-fields";
 
@@ -106,6 +108,7 @@ function RequestModal({
   category: MaintenanceCategory | null;
   onClose: () => void;
 }) {
+  const terms = useTerms();
   const ref = useRef<HTMLDialogElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const [state, action] = useActionState<FormState, FormData>(
@@ -179,7 +182,7 @@ function RequestModal({
           <span className="inline-flex items-center gap-1.5">
             Anmäld av:{" "}
             {request.reporterApartment
-              ? `Lägenhet ${request.reporterApartment}`
+              ? unitName(terms, request.reporterApartment)
               : request.name || "Anonym"}
             {request.memberId ? <Badge tone="brand">Mina sidor</Badge> : null}
           </span>

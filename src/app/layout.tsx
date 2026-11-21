@@ -31,17 +31,26 @@ const manrope = Manrope({
  */
 export const revalidate = 600;
 
-/** Titel och beskrivning byggs av föreningens uppgifter i databasen. */
+/**
+ * Titel och beskrivning byggs av föreningens uppgifter i databasen. Vilka
+ * beskrivningen vänder sig till följer typen och brytarna: mäklare bara när
+ * För mäklare finns.
+ */
 export async function generateMetadata(): Promise<Metadata> {
-  const association = await getAssociationProfile();
+  const [association, { terms, features }] = await Promise.all([
+    getAssociationProfile(),
+    getSiteSettings(),
+  ]);
   const place = association.city ? ` i ${association.city}` : "";
+  const audience = [terms.members, ...(features.brokerPage ? ["mäklare"] : []), "besökare"];
+  const audienceText = `${audience.slice(0, -1).join(", ")} och ${audience.at(-1)}`;
   return {
     metadataBase: new URL(siteConfig.seo.siteUrl),
     title: {
       default: association.name,
       template: `%s | ${shortNameOf(association)}`,
     },
-    description: `${association.name}${place}. Här hittar du information för boende, mäklare och besökare.`,
+    description: `${association.name}${place}. Här hittar du information för ${audienceText}.`,
     icons: { icon: siteConfig.logo.favicon },
   };
 }

@@ -5,6 +5,8 @@ import { getCurrentUser } from "@/lib/auth";
 import { createMaintenanceRequest } from "@/lib/data";
 import { notifyMaintenance } from "@/lib/email";
 import { HONEYPOT_FIELD } from "@/lib/form";
+import { unitName } from "@/config/terms";
+import { getSiteSettings } from "@/lib/site-settings";
 
 export interface MaintenanceState {
   error?: string;
@@ -74,9 +76,10 @@ export async function submitMaintenance(
   // Lägenhetens konto har ingen e-post. Lägenheten sparas som namn på ärendet,
   // så att styrelsen ser varifrån det kom även efter ett ägarbyte, då kontot
   // raderas och kopplingen till ärendet försvinner.
+  const { terms } = await getSiteSettings();
   const contact = user
     ? user.apartmentNumber
-      ? { name: `Lägenhet ${user.apartmentNumber}`, email: "" }
+      ? { name: unitName(terms, user.apartmentNumber), email: "" }
       : { name: user.fullName, email: user.email }
     : { name: "", email: "", ...parsed.data };
 

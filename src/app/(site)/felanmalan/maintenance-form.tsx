@@ -6,6 +6,7 @@ import { useFormStatus } from "react-dom";
 import { submitMaintenance, type MaintenanceState } from "./actions";
 import { HONEYPOT_FIELD } from "@/lib/form";
 import { useCurrentMember } from "@/lib/use-current-member";
+import { useTerms } from "@/components/site-settings-provider";
 import {
   Button,
   Field,
@@ -38,9 +39,10 @@ export function MaintenanceForm({
   // Inloggad anmälare, läst i webbläsaren (sidan är statisk). Ärendet kopplas
   // till kontot i server action:en oavsett vad som visas här.
   const { member: me } = useCurrentMember();
+  const terms = useTerms();
   const signedInAs = me
     ? me.apartmentNumber
-      ? `lägenhet ${me.apartmentNumber}`
+      ? `${terms.unit} ${me.apartmentNumber}`
       : me.fullName
     : null;
 

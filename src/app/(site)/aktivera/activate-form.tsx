@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import { useFormStatus } from "react-dom";
 import { Button, Field, FormError, Input } from "@/components/ui";
+import { useTerms } from "@/components/site-settings-provider";
 import type { ActivationMode } from "@/lib/data/invitations";
 import { activateAction, type ActivateState } from "./actions";
 
@@ -32,6 +33,7 @@ export function ActivateForm({
   mode: ActivationMode;
 }) {
   const [state, action] = useActionState<ActivateState, FormData>(activateAction, {});
+  const terms = useTerms();
 
   return (
     <form action={action} className="space-y-5">
@@ -51,7 +53,7 @@ export function ActivateForm({
         />
       </Field>
       {isAdmin ? null : (
-        <Field label="Lägenhetsnummer" htmlFor="apartment">
+        <Field label={terms.UnitNumber} htmlFor="apartment">
           <Input id="apartment" name="apartment" defaultValue={apartment} />
         </Field>
       )}

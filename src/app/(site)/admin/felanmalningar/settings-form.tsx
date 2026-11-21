@@ -11,6 +11,7 @@ import {
   SubmitButton,
   Textarea,
 } from "@/components/ui";
+import { useTerms } from "@/components/site-settings-provider";
 import { updateSettingsAction } from "./actions";
 
 /**
@@ -20,6 +21,7 @@ import { updateSettingsAction } from "./actions";
  * förening utan jouravtal eller utan fastighetsskötare stänger av dem.
  */
 export function SettingsForm({ settings }: { settings: MaintenanceSettings }) {
+  const terms = useTerms();
   const [state, action] = useActionState<FormState, FormData>(
     updateSettingsAction,
     {},
@@ -33,7 +35,7 @@ export function SettingsForm({ settings }: { settings: MaintenanceSettings }) {
       <Field
         label="Förklaring högst upp"
         htmlFor="introText"
-        hint="Vad som är föreningens ansvar och vad den boende svarar för själv."
+        hint={`Vad som är föreningens ansvar och vad ${terms.ownerDefinite} svarar för själv.`}
       >
         <Textarea
           id="introText"

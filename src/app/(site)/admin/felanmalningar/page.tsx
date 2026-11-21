@@ -5,6 +5,7 @@ import {
   getMaintenanceSettings,
 } from "@/lib/data";
 import { PageHeader } from "@/components/ui";
+import { getSiteSettings } from "@/lib/site-settings";
 import { AdminSection } from "./admin-section";
 import { CategoryManager } from "./category-manager";
 import { RequestList } from "./request-list";
@@ -12,10 +13,11 @@ import { SettingsForm } from "./settings-form";
 
 export default async function AdminMaintenancePage() {
   await requireAdmin();
-  const [requests, categories, settings] = await Promise.all([
+  const [requests, categories, settings, { terms }] = await Promise.all([
     getMaintenanceRequests(),
     getMaintenanceCategoriesWithCounts(),
     getMaintenanceSettings(),
+    getSiteSettings(),
   ]);
 
   const open = requests.filter((r) => r.status !== "atgardad").length;
@@ -31,7 +33,7 @@ export default async function AdminMaintenancePage() {
     <div className="space-y-4">
       <PageHeader
         title="Felanmälningar"
-        description="Ärendena du hanterar, och inställningarna som styr hur felanmälningssidan ser ut för de boende."
+        description={`Ärendena du hanterar, och inställningarna som styr hur felanmälningssidan ser ut för ${terms.membersDefinite}.`}
       />
 
       {/* Ärendena är sidans syfte och ligger därför öppen; inställningarna

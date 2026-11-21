@@ -2,7 +2,9 @@
 
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import type { Terms } from "@/config/terms";
 import { getLoginEmailForApartment, getMemberByEmail } from "@/lib/data";
+import { getSiteSettings } from "@/lib/site-settings";
 import { safeNextPath } from "@/lib/utils";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
@@ -11,17 +13,21 @@ export interface AuthState {
   success?: string;
 }
 
-const loginSchema = z.object({
-  identifier: z.string().trim().min(1, "Ange lägenhetsnummer eller e-post."),
-  password: z.string().min(1, "Ange ditt lösenord."),
-});
+const loginSchema = (terms: Terms) =>
+  z.object({
+    identifier: z.string().trim().min(1, `Ange ${terms.unitNumber} eller e-post.`),
+    password: z.string().min(1, "Ange ditt lösenord."),
+  });
 
 /** Samma svar oavsett vad som var fel – annars går det att pröva fram vilka lägenheter som har konto. */
-const WRONG_LOGIN = "Fel lägenhetsnummer, e-post eller lösenord.";
+const wrongLogin = (terms: Terms) => `Fel ${terms.unitNumber}, e-post eller lösenord.`;
+const noAccountHelp = (terms: Terms) =>
+  `Aktivera ${terms.unitGenitive} konto med koden i brevet, eller kontakta styrelsen.`;
 
 /**
  * Boende loggar in med lägenhetsnummer – lägenhetens konto har en intern
- * adress som slås upp här. Styrelsen loggar in med sin e-post.
+ * adress som slås upp här. Styrelsen loggar in med sin e-post. I en
+ * samfällighet är det fastighetsnumret (src/config/terms.ts).
  *
  * Det finns ingen registrering: lägenhetens konto skapas med koden i brevet
  * (/aktivera), och styrelsens konton bjuds in av JnM.
@@ -30,7 +36,9 @@ export async function loginAction(
   _prev: AuthState,
   formData: FormData,
 ): Promise<AuthState> {
-  const parsed = loginSchema.safeParse({
+  const { terms } = await getSiteSettings();
+  const WRONG_LOGIN = wrongLogin(terms);
+  const parsed = loginSchema(terms).safeParse({
     identifier: formData.get("identifier"),
     password: formData.get("password"),
   });
@@ -59,16 +67,14 @@ export async function loginAction(
   if (!member) {
     await supabase.auth.signOut();
     return {
-      error:
-        "Det finns inget konto för den här föreningen. Aktivera lägenhetens konto med koden i brevet, eller kontakta styrelsen.",
+      error: `Det finns inget konto för den här föreningen. ${noAccountHelp(terms)}`,
     };
   }
   // Väntande och spärrade konton finns bara kvar från tiden med registrering.
   if (member.status !== "approved") {
     await supabase.auth.signOut();
     return {
-      error:
-        "Kontot är inte aktivt. Aktivera lägenhetens konto med koden i brevet, eller kontakta styrelsen.",
+      error: `Kontot är inte aktivt. ${noAccountHelp(terms)}`,
     };
   }
 

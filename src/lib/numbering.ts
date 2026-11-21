@@ -17,7 +17,11 @@
  *
  * Modulen körs både i klienten (förhandsvisning) och på servern (skapande), så
  * den får inte importera något serverberoende och får aldrig kasta.
+ *
+ * En samfällighet har inga våningar. Där är standardnumret
+ * fastighetsbeteckningen (se formatApartmentNumber).
  */
+import type { AssociationKind } from "@/config/features";
 
 /** Våningsplanet för entrén i Lantmäteriets kodning. */
 const ENTRANCE_CODE = 10;
@@ -83,12 +87,18 @@ export function floorLabel(floor: number): string {
   return `Källarplan ${Math.abs(floor)}`;
 }
 
-/** Visningsformatet. Utan standardnummer visas bara föreningens nummer. */
+/**
+ * Visningsformatet. Utan standardnummer visas bara föreningens nummer. En BRF
+ * visar "23/1101" (Lantmäteriets nummer). I en samfällighet är standardnumret
+ * fastighetsbeteckningen, så numret visas som "23 (Ekoby 1:23)".
+ */
 export function formatApartmentNumber(
+  kind: AssociationKind,
   number: string,
   standardNumber: string | null | undefined,
 ): string {
-  return standardNumber ? `${number}/${standardNumber}` : number;
+  if (!standardNumber) return number;
+  return kind === "samfallighet" ? `${number} (${standardNumber})` : `${number}/${standardNumber}`;
 }
 
 /**
@@ -118,7 +128,8 @@ export function buildApartmentNumbers(
         floor,
         number,
         standardNumber,
-        label: formatApartmentNumber(number, standardNumber),
+        // Våningar och Lantmäteriets nummer finns bara i en BRF.
+        label: formatApartmentNumber("brf", number, standardNumber),
       });
       next++;
     }

@@ -5,6 +5,7 @@ import {
   getMaintenanceSettings,
 } from "@/lib/data/maintenance";
 import { Card, CardBody, Container, PageIntro, Section } from "@/components/ui";
+import { getSiteSettings } from "@/lib/site-settings";
 import { MaintenanceForm } from "./maintenance-form";
 
 export const metadata: Metadata = {
@@ -15,16 +16,17 @@ export const metadata: Metadata = {
 
 export default async function MaintenancePage() {
   // Sidan är statisk. Den inloggade läses i formuläret, i webbläsaren.
-  const [settings, categories] = await Promise.all([
+  const [settings, categories, { terms }] = await Promise.all([
     getMaintenanceSettings(),
     getMaintenanceCategories(),
+    getSiteSettings(),
   ]);
 
   return (
     <Section>
       <Container className="max-w-3xl">
         <PageIntro
-          eyebrow="För boende"
+          eyebrow={terms.membersGroupTitle}
           title="Felanmälan"
           description="Anmäl fel i fastigheten eller de gemensamma utrymmena till styrelsen."
         />

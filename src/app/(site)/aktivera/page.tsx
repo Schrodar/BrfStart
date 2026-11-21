@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { getActivation } from "@/lib/data";
+import type { Terms } from "@/config/terms";
+import { getSiteSettings } from "@/lib/site-settings";
 import { Card, CardBody, Container, Section } from "@/components/ui";
 import { ActivateForm } from "./activate-form";
 import { CodeForm } from "./code-form";
@@ -18,7 +20,7 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-function CodeActivation() {
+function CodeActivation({ terms }: { terms: Terms }) {
   return (
     <Section>
       <Container className="max-w-md">
@@ -26,8 +28,8 @@ function CodeActivation() {
           Aktivera kontot
         </h1>
         <p className="mt-2 text-center text-sm text-muted">
-          Skriv koden från brevet och välj ett lösenord. Sedan loggar du in med
-          lägenhetsnumret och lösenordet.
+          Skriv koden från brevet och välj ett lösenord. Sedan loggar du in med{" "}
+          {terms.unitNumberDefinite} och lösenordet.
         </p>
         <Card className="mt-6">
           <CardBody>
@@ -35,8 +37,8 @@ function CodeActivation() {
           </CardBody>
         </Card>
         <p className="mt-4 text-center text-xs text-muted">
-          Glömt lösenordet? Använd koden igen. Har ni tappat brevet får
-          lägenheten en ny kod – kontakta styrelsen.
+          Glömt lösenordet? Använd koden igen. Har ni tappat brevet får{" "}
+          {terms.unitDefinite} en ny kod – kontakta styrelsen.
         </p>
       </Container>
     </Section>
@@ -49,7 +51,8 @@ export default async function ActivatePage({
   searchParams: Promise<{ token?: string }>;
 }) {
   const { token = "" } = await searchParams;
-  if (!token) return <CodeActivation />;
+  const { terms } = await getSiteSettings();
+  if (!token) return <CodeActivation terms={terms} />;
 
   const activation = await getActivation(token);
   const invitation = activation?.invitation;
@@ -70,7 +73,7 @@ export default async function ActivatePage({
             <p className="mt-2 text-center text-sm text-muted">
               {invitation.role === "admin"
                 ? `Du har bjudits in som styrelseadmin. ${step}, så kommer du direkt till adminpanelen.`
-                : `Du har bjudits in som boende. ${step}, så kommer du direkt till Mina sidor.`}
+                : `Du har bjudits in som ${terms.memberSingular}. ${step}, så kommer du direkt till Mina sidor.`}
             </p>
             <Card className="mt-6">
               <CardBody>

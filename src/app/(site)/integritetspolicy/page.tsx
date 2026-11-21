@@ -3,6 +3,7 @@ import Link from "next/link";
 import { siteConfig } from "@/config/siteConfig";
 import { EmailLink } from "@/components/association";
 import { getAssociationProfile } from "@/lib/data";
+import { getSiteSettings } from "@/lib/site-settings";
 import { Container, PageIntro, Section } from "@/components/ui";
 
 export const metadata: Metadata = {
@@ -10,7 +11,10 @@ export const metadata: Metadata = {
 };
 
 export default async function PrivacyPage() {
-  const association = await getAssociationProfile();
+  const [association, { kind, terms }] = await Promise.all([
+    getAssociationProfile(),
+    getSiteSettings(),
+  ]);
 
   return (
     <Section>
@@ -44,10 +48,19 @@ export default async function PrivacyPage() {
 
           <h2>Vilka uppgifter vi behandlar</h2>
           <ul>
-            <li>
-              <strong>Medlemskonton:</strong> namn, e-postadress och
-              lägenhetsnummer för att ge boende åtkomst till medlemssidorna.
-            </li>
+            {kind === "samfallighet" ? (
+              <li>
+                <strong>Medlemskonton:</strong> varje fastighet har ett konto med
+                fastighetens nummer, utan namn och e-post, för att ge medlemmarna
+                åtkomst till medlemssidorna. Styrelseledamöter med ett personligt
+                konto har namn och e-postadress.
+              </li>
+            ) : (
+              <li>
+                <strong>Medlemskonton:</strong> namn, e-postadress och
+                lägenhetsnummer för att ge boende åtkomst till medlemssidorna.
+              </li>
+            )}
             <li>
               <strong>Felanmälningar:</strong> namn, kontaktuppgifter och
               beskrivning av ärendet för att kunna åtgärda fel.
@@ -57,7 +70,7 @@ export default async function PrivacyPage() {
           <h2>Ändamål och laglig grund</h2>
           <p>
             Uppgifterna används endast för att förvalta föreningen och ge service
-            till boende. Laglig grund är berättigat intresse samt fullgörande av
+            till {terms.membersTo}. Laglig grund är berättigat intresse samt fullgörande av
             föreningens åtaganden gentemot medlemmarna.
           </p>
 

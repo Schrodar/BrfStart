@@ -5,15 +5,17 @@ import { EmailLink, EmergencyContact, PhoneLink } from "@/components/association
 import { getAssociationProfile, getMaintenanceSettings } from "@/lib/data";
 import { hasPropertyManager, listText } from "@/lib/utils";
 import { Card, CardBody, Container, PageIntro, Section } from "@/components/ui";
+import { getSiteSettings } from "@/lib/site-settings";
 
 export const metadata: Metadata = {
   title: "Kontakt",
 };
 
 export default async function ContactPage() {
-  const [association, settings] = await Promise.all([
+  const [association, settings, { terms }] = await Promise.all([
     getAssociationProfile(),
     getMaintenanceSettings(),
+    getSiteSettings(),
   ]);
   const address = [
     association.street,
@@ -34,7 +36,7 @@ export default async function ContactPage() {
   return (
     <Section>
       <Container>
-        <PageIntro eyebrow="För boende" title="Kontakt" description={`Så här når du ${contacts}.`} />
+        <PageIntro eyebrow={terms.membersGroupTitle} title="Kontakt" description={`Så här når du ${contacts}.`} />
 
         <div className="mt-12 grid gap-8 md:grid-cols-2">
           <Card>
