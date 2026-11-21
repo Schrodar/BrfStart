@@ -45,8 +45,8 @@ const hero: HeroBackground = {
 };
 
 export const siteConfig = {
-  /** Kort beskrivning – visas som ingress i sidomenyn. */
-  description: "Information för boende, besökare och blivande medlemmar.",
+  // Sidomenyns ingress hör till föreningens typ: terms.siteDescription
+  // (src/config/terms.ts).
 
   hero,
 

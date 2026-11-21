@@ -2,8 +2,10 @@ import type { Metadata } from "next";
 import { Fraunces, Manrope } from "next/font/google";
 import { siteConfig } from "@/config/siteConfig";
 import { getAssociationProfile } from "@/lib/data";
+import { getSiteSettings } from "@/lib/site-settings";
 import { shortNameOf } from "@/lib/utils";
 import { ChunkReloadGuard } from "@/components/chunk-reload-guard";
+import { SiteSettingsProvider } from "@/components/site-settings-provider";
 import "./globals.css";
 
 // Fraunces (rubriker i menyn) + Manrope (brödtext/länkar). Exponeras som
@@ -47,12 +49,16 @@ export async function generateMetadata(): Promise<Metadata> {
 /**
  * Bara dokumentets skal. Sajtens header och footer ligger i (site)/layout.tsx,
  * så att trapphustavlan (/tavla) kan ta hela skärmen utan dem.
+ *
+ * Föreningens typ, ord och strömbrytare läggs i SiteSettingsProvider, så att
+ * klientkomponenterna når dem med useTerms() och useFeatures().
  */
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  const settings = await getSiteSettings();
   return (
     // suppressHydrationWarning: trapphustavlan sätter translate="no" på <html>
     // med ett skript innan React tar över (se tavla/layout.tsx). Gäller bara
@@ -63,7 +69,7 @@ export default function RootLayout({
       suppressHydrationWarning
     >
       <body className="theme-site">
-        {children}
+        <SiteSettingsProvider settings={settings}>{children}</SiteSettingsProvider>
         {/* Laddar om en flik som hamnat efter en ny deploy (src/lib/chunk-reload.ts). */}
         <ChunkReloadGuard />
       </body>

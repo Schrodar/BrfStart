@@ -11,8 +11,9 @@ import {
 import { createPortal } from "react-dom";
 import { usePathname } from "next/navigation";
 import { TransitionLink } from "@/components/page-transition/TransitionLink";
-import { navGroups } from "@/config/site";
+import { buildNavGroups, type NavGroup } from "@/config/site";
 import { siteConfig } from "@/config/siteConfig";
+import { useSiteSettings } from "@/components/site-settings-provider";
 import { AddressDetails, AssociationLogo } from "@/components/association";
 import type { AssociationProfile } from "@/lib/types";
 import type { SessionMember } from "@/lib/use-current-member";
@@ -28,7 +29,7 @@ function matchActive(href: string, pathname: string) {
 }
 
 /** Titlar på de grupper som innehåller aktuell sida (för auto-expandering). */
-function activeGroupIds(pathname: string) {
+function activeGroupIds(navGroups: NavGroup[], pathname: string) {
   return navGroups
     .filter((group) =>
       group.items.some((item) => matchActive(item.href, pathname)),
@@ -47,10 +48,12 @@ export function NavDrawer({
   variant?: NavDrawerVariant;
 }) {
   const pathname = usePathname();
+  const settings = useSiteSettings();
+  const navGroups = buildNavGroups(settings);
   const [mounted, setMounted] = useState(false);
   const [open, setOpen] = useState(false);
   const [openGroups, setOpenGroups] = useState<Set<string>>(
-    () => new Set(activeGroupIds(pathname)),
+    () => new Set(activeGroupIds(navGroups, pathname)),
   );
   const panelRef = useRef<HTMLElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -69,7 +72,7 @@ export function NavDrawer({
     }
 
     // Rätt accordionläge sätts innan öppningsrenderingen börjar.
-    setOpenGroups(new Set(activeGroupIds(pathname)));
+    setOpenGroups(new Set(activeGroupIds(navGroups, pathname)));
     setOpen(true);
   };
 
@@ -264,7 +267,7 @@ export function NavDrawer({
             </div>
 
             <p className="mt-3 max-w-[30ch] text-sm leading-relaxed text-ink/55">
-              {siteConfig.description}
+              {settings.terms.siteDescription}
             </p>
           </div>
 

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { navGroups } from "@/config/site";
+import { buildNavGroups } from "@/config/site";
+import { getSiteSettings } from "@/lib/site-settings";
 import {
   getAssociationInfo,
   getAssociationProfile,
@@ -16,24 +17,21 @@ export const metadata: Metadata = {
   title: "Om föreningen",
 };
 
-/**
- * Nästa steg för den som läst presentationen. Etiketterna hämtas ur menyn,
- * så att länkarna alltid heter samma sak som där.
- */
-const navItems: readonly { href: string; label: string }[] = navGroups.flatMap(
-  (group): readonly { href: string; label: string }[] => group.items,
-);
-const READ_MORE = ["/fastigheten", "/styrelse", "/stadgar", "/ekonomi"].flatMap(
-  (href) => navItems.filter((item) => item.href === href),
-);
-
 export default async function AboutPage() {
-  const [content, info, association, economy] = await Promise.all([
+  const [content, info, association, economy, settings] = await Promise.all([
     getSiteContent(),
     getAssociationInfo(),
     getAssociationProfile(),
     getEconomyFigures(),
+    getSiteSettings(),
   ]);
+
+  // Nästa steg för den som läst presentationen. Etiketterna hämtas ur menyn,
+  // så att länkarna alltid heter samma sak som där.
+  const navItems = buildNavGroups(settings).flatMap((group) => group.items);
+  const readMore = ["/fastigheten", "/styrelse", "/stadgar", "/ekonomi"].flatMap(
+    (href) => navItems.filter((item) => item.href === href),
+  );
   const figures = publishedFigures(economy);
 
   const facts: { label: string; value: string }[] = [
@@ -107,7 +105,7 @@ export default async function AboutPage() {
         >
           <p className="eyebrow">Läs mer</p>
           <ul className="mt-4 flex flex-wrap gap-x-8 gap-y-3">
-            {READ_MORE.map((item) => (
+            {readMore.map((item) => (
               <li key={item.href}>
                 <Link
                   href={item.href}

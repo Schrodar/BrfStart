@@ -2,16 +2,19 @@ import { SiteHeader } from "@/components/layout/site-header";
 import { SiteFooter } from "@/components/layout/site-footer";
 import { TransitionProvider } from "@/components/page-transition/TransitionProvider";
 import { PageTransition } from "@/components/page-transition/PageTransition";
+import { buildNavGroups } from "@/config/site";
 import { getAssociationProfile, getSiteContent } from "@/lib/data";
+import { getSiteSettings } from "@/lib/site-settings";
 
 /**
  * Header, innehåll och footer. Används av (site)/layout.tsx och av 404-sidan,
  * som ligger i roten och därför inte får sajtens layout på köpet.
  */
 export async function SiteChrome({ children }: { children: React.ReactNode }) {
-  const [siteContent, association] = await Promise.all([
+  const [siteContent, association, settings] = await Promise.all([
     getSiteContent(),
     getAssociationProfile(),
+    getSiteSettings(),
   ]);
 
   return (
@@ -32,7 +35,7 @@ export async function SiteChrome({ children }: { children: React.ReactNode }) {
           <PageTransition>{children}</PageTransition>
         </main>
 
-        <SiteFooter association={association} />
+        <SiteFooter association={association} navGroups={buildNavGroups(settings)} />
       </TransitionProvider>
     </div>
   );

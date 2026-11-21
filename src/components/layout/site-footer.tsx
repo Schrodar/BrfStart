@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { siteConfig } from "@/config/siteConfig";
-import { navGroups } from "@/config/site";
+import type { NavGroup } from "@/config/site";
 import { AddressDetails, EmailLink, PhoneLink } from "@/components/association";
 import type { AssociationProfile } from "@/lib/types";
 
@@ -12,7 +12,14 @@ const footerLink = "transition-colors duration-200 hover:text-moss";
  * benvita bakgrunden, tunna varma linjer, föreningens namn i serif och
  * kolumnrubriker som ögonbrynsrader.
  */
-export function SiteFooter({ association }: { association: AssociationProfile }) {
+export function SiteFooter({
+  association,
+  navGroups,
+}: {
+  association: AssociationProfile;
+  /** Menyns grupper (buildNavGroups) – samma källa som lådan. */
+  navGroups: NavGroup[];
+}) {
   const year = new Date().getFullYear();
 
   return (
@@ -54,8 +61,8 @@ export function SiteFooter({ association }: { association: AssociationProfile })
           </ul>
         </div>
 
-        {/* Sajtkarta ur navGroups – samma källa som toppmenyn och lådan, så
-            att footern inte kan glida isär från resten av navigationen. */}
+        {/* Sajtkarta ur buildNavGroups – samma källa som toppmenyn och lådan,
+            så att footern inte kan glida isär från resten av navigationen. */}
         {navGroups.map((group) => (
           <div key={group.id}>
             <p className="eyebrow">{group.title}</p>
