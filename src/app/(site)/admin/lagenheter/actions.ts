@@ -9,6 +9,7 @@ import {
   createAccessCodes,
   createApartmentsInBulk,
   createBuilding,
+  createPropertiesInBulk,
   deleteApartment,
   deleteApartmentAccount,
   deleteBuilding,
@@ -33,7 +34,8 @@ import {
 } from "@/lib/storage";
 import type { FormState } from "@/lib/form";
 import { siteOrigin } from "@/lib/site-origin";
-import { assertFeature } from "@/lib/site-settings";
+import { assertFeature, getSiteSettings } from "@/lib/site-settings";
+import { unitCount, type Terms } from "@/config/terms";
 import type { LetterState } from "./letter-state";
 
 /*
@@ -79,7 +81,8 @@ export async function updateFactsAction(
   // Lägenhetsnumret är inloggningen – kontots namn följer med.
   await syncApartmentAccountName(id);
   revalidate(id);
-  return { success: "Lägenhetsfakta sparad." };
+  const { terms } = await getSiteSettings();
+  return { success: terms.unitFactsSaved };
 }
 
 export async function uploadFloorPlanAction(
@@ -129,12 +132,14 @@ export async function deleteApartmentAction(fd: FormData): Promise<void> {
 // Hus
 // ---------------------------------------------------------------------------
 
-const buildingSchema = z.object({
-  name: z.string().min(1, "Ange ett namn på huset."),
-  address: z.string().default(""),
-  numberStart: z.string().default("1"),
-  numberTopDown: z.boolean().default(false),
-});
+/** Hus i en BRF, område i en samfällighet – felmeddelandet säger rätt ord. */
+const buildingSchema = (terms: Terms) =>
+  z.object({
+    name: z.string().min(1, `Ange ett namn på ${terms.groupDefinite}.`),
+    address: z.string().default(""),
+    numberStart: z.string().default("1"),
+    numberTopDown: z.boolean().default(false),
+  });
 
 /** Läser husets fält ur formuläret. Kryssrutan saknas helt när den är av. */
 function buildingFields(fd: FormData) {
@@ -157,7 +162,8 @@ export async function createBuildingAction(
   fd: FormData,
 ): Promise<FormState> {
   await requireSupport();
-  const parsed = buildingSchema.safeParse(buildingFields(fd));
+  const { terms } = await getSiteSettings();
+  const parsed = buildingSchema(terms).safeParse(buildingFields(fd));
   if (!parsed.success) return { error: parsed.error.issues[0]?.message };
 
   const result = await createBuilding(parsed.data);
@@ -171,14 +177,15 @@ export async function updateBuildingAction(
   fd: FormData,
 ): Promise<FormState> {
   await requireSupport();
+  const { terms } = await getSiteSettings();
   const id = String(fd.get("id") ?? "");
-  const parsed = buildingSchema.safeParse(buildingFields(fd));
+  const parsed = buildingSchema(terms).safeParse(buildingFields(fd));
   if (!parsed.success) return { error: parsed.error.issues[0]?.message };
 
   const result = await updateBuilding(id, parsed.data);
   if (!result.ok) return { error: result.error };
   revalidateBuildings(id);
-  return { success: "Huset sparades." };
+  return { success: `${terms.GroupDefinite} sparades.` };
 }
 
 export async function deleteBuildingAction(
@@ -207,11 +214,12 @@ export async function deleteBuildingAction(
   revalidatePath("/till-salu");
   revalidatePath("/till-salu/[id]", "page");
   revalidatePath("/");
+  const { terms } = await getSiteSettings();
   return {
     success:
       result.apartments > 0
-        ? `Huset och ${result.apartments} ${result.apartments === 1 ? "lägenhet" : "lägenheter"} togs bort.`
-        : "Huset togs bort.",
+        ? `${terms.GroupDefinite} och ${unitCount(terms, result.apartments)} togs bort.`
+        : `${terms.GroupDefinite} togs bort.`,
   };
 }
 
@@ -293,6 +301,54 @@ export async function bulkAddApartmentsAction(
   };
 }
 
+/** Fastigheter i följd i ett område: ett första nummer och ett antal. */
+const propertyBulkSchema = (terms: Terms) =>
+  z.object({
+    buildingId: z.string().min(1),
+    start: z.string().regex(/^\d+$/, "Startnumret får bara innehålla siffror."),
+    count: z.coerce
+      .number()
+      .int(`Ange ett helt antal ${terms.units}.`)
+      .min(1, `Ange minst en ${terms.unit}.`)
+      .max(300, `Högst 300 ${terms.units} på en gång.`),
+  });
+
+/**
+ * Samfällighetens massinläggning: fastigheter i följd i ett område, utan
+ * våningar och lantmäterinummer. Fastighetsbeteckningen skrivs in per
+ * fastighet efteråt.
+ */
+export async function bulkAddPropertiesAction(
+  _prev: FormState,
+  fd: FormData,
+): Promise<FormState> {
+  await requireSupport();
+  const { terms } = await getSiteSettings();
+  const parsed = propertyBulkSchema(terms).safeParse({
+    buildingId: fd.get("buildingId"),
+    start: String(fd.get("start") ?? ""),
+    count: fd.get("count"),
+  });
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Kontrollera fälten." };
+  }
+
+  const result = await createPropertiesInBulk(parsed.data);
+  if (!result.ok) return { error: result.error };
+  revalidateBuildings(parsed.data.buildingId);
+
+  const { created, skipped } = result.result;
+  if (created === 0) {
+    return { error: `Inga nya ${terms.units} – alla nummer fanns redan.` };
+  }
+  return {
+    success:
+      skipped.length > 0
+        ? `${unitCount(terms, created)} lades till. ${skipped.length} hoppades över (fanns redan).`
+        : `${unitCount(terms, created)} lades till.`,
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Koder och brev
 // ---------------------------------------------------------------------------
@@ -322,10 +378,11 @@ export async function createCodesAction(
     .filter((a) => !onlyMissing || !a.accessCodeCreatedAt)
     .map((a) => a.id);
   if (ids.length === 0) {
+    const { terms } = await getSiteSettings();
     return {
       error: onlyMissing
-        ? "Alla lägenheter här har redan en kod."
-        : "Det finns inga lägenheter här ännu.",
+        ? `Alla ${terms.units} här har redan en kod.`
+        : `Det finns inga ${terms.units} här ännu.`,
     };
   }
 
@@ -342,9 +399,15 @@ export async function newCodeAction(
   await requireSupport();
   const id = aptId(fd);
   const letters = await createAccessCodes([id]);
-  if (letters.length === 0) return { error: "Lägenheten hittades inte." };
+  if (letters.length === 0) return { error: await notFoundText() };
   revalidate(id);
   return { letters, origin: await siteOrigin() };
+}
+
+/** "Lägenheten hittades inte." / "Fastigheten hittades inte." */
+async function notFoundText(): Promise<string> {
+  const { terms } = await getSiteSettings();
+  return `${terms.UnitDefinite} hittades inte.`;
 }
 
 /**
@@ -360,7 +423,7 @@ export async function changeOwnerAction(
   const id = aptId(fd);
   await endApartmentOwnership(id);
   const letters = await createAccessCodes([id]);
-  if (letters.length === 0) return { error: "Lägenheten hittades inte." };
+  if (letters.length === 0) return { error: await notFoundText() };
   revalidatePath("/admin");
   revalidatePath("/admin/till-salu");
   revalidate(id);

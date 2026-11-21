@@ -2,6 +2,7 @@
 
 import { useTransition } from "react";
 import { Select } from "@/components/ui";
+import { useTerms } from "@/components/site-settings-provider";
 import { moveApartmentAction } from "./actions";
 
 /**
@@ -18,10 +19,11 @@ export function MoveApartmentForm({
   buildings: { id: string; name: string }[];
 }) {
   const [pending, startTransition] = useTransition();
+  const terms = useTerms();
 
   return (
     <Select
-      aria-label="Flytta lägenheten till ett annat hus"
+      aria-label={`Flytta ${terms.unitDefinite} till ett annat ${terms.group}`}
       defaultValue={currentBuildingId ?? ""}
       disabled={pending}
       className="w-44 text-sm"

@@ -7,11 +7,22 @@ import {
   getUnassignedApartments,
 } from "@/lib/data";
 import type { BuildingWithCounts } from "@/lib/types";
+import { unitCount, type Terms } from "@/config/terms";
+import { getSiteSettings } from "@/lib/site-settings";
 import { Badge, Card, CardBody, PageHeader } from "@/components/ui";
 import { BuildingManager } from "./building-manager";
 import { CodeSection } from "./code-section";
 
-function BuildingCard({ building }: { building: BuildingWithCounts }) {
+function BuildingCard({
+  building,
+  terms,
+  listings,
+}: {
+  building: BuildingWithCounts;
+  terms: Terms;
+  /** Till salu påslagen – annars inget märke. */
+  listings: boolean;
+}) {
   return (
     <Link href={`/admin/lagenheter/hus/${building.id}`}>
       <Card className="h-full transition-shadow hover:shadow-md">
@@ -25,7 +36,7 @@ function BuildingCard({ building }: { building: BuildingWithCounts }) {
                 <p className="truncate text-sm text-muted">{building.address}</p>
               ) : null}
             </div>
-            {building.forSaleCount > 0 ? (
+            {listings && building.forSaleCount > 0 ? (
               <Badge tone="brand">{building.forSaleCount} till salu</Badge>
             ) : null}
           </div>
@@ -33,7 +44,7 @@ function BuildingCard({ building }: { building: BuildingWithCounts }) {
             {building.apartmentCount}
           </p>
           <p className="text-sm text-muted">
-            {building.apartmentCount === 1 ? "lägenhet" : "lägenheter"}
+            {building.apartmentCount === 1 ? terms.unit : terms.units}
           </p>
         </CardBody>
       </Card>
@@ -41,14 +52,20 @@ function BuildingCard({ building }: { building: BuildingWithCounts }) {
   );
 }
 
+/**
+ * Registret: hus och lägenheter i en BRF, områden och fastigheter i en
+ * samfällighet (src/config/terms.ts). Bara JnM ser sidan, i supportläget.
+ */
 export default async function AdminApartmentsPage() {
   await requireSupport();
-  const [buildings, unassigned, apartments, profile] = await Promise.all([
-    getBuildingsWithCounts(),
-    getUnassignedApartments(),
-    getAllApartments(),
-    getAssociationProfile(),
-  ]);
+  const [buildings, unassigned, apartments, profile, { terms, features }] =
+    await Promise.all([
+      getBuildingsWithCounts(),
+      getUnassignedApartments(),
+      getAllApartments(),
+      getAssociationProfile(),
+      getSiteSettings(),
+    ]);
 
   const total =
     buildings.reduce((sum, b) => sum + b.apartmentCount, 0) + unassigned.length;
@@ -56,23 +73,26 @@ export default async function AdminApartmentsPage() {
   return (
     <div className="space-y-10">
       <PageHeader
-        title="Lägenheter"
-        description={`Föreningens fastighet, hus för hus. ${total} ${
-          total === 1 ? "lägenhet" : "lägenheter"
-        } i registret. Bara du ser sidan, i supportläget.`}
+        title={terms.Units}
+        description={`${terms.registerIntro} ${unitCount(terms, total)} i registret. Bara du ser sidan, i supportläget.`}
       />
 
       {buildings.length === 0 && unassigned.length === 0 ? (
         <Card>
           <CardBody className="py-8 text-center text-sm text-muted">
-            Registret är tomt. Börja med att lägga till ett hus nedan – sedan
-            kan du fylla det med lägenheter på en gång.
+            Registret är tomt. Börja med att lägga till ett {terms.group} nedan –
+            sedan kan du fylla det med {terms.units} på en gång.
           </CardBody>
         </Card>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {buildings.map((b) => (
-            <BuildingCard key={b.id} building={b} />
+            <BuildingCard
+              key={b.id}
+              building={b}
+              terms={terms}
+              listings={features.listings}
+            />
           ))}
 
           {/* Lägenheter utan hus. Kortet visas bara när det finns några. */}
@@ -85,7 +105,7 @@ export default async function AdminApartmentsPage() {
                     {unassigned.length}
                   </p>
                   <p className="text-sm text-muted">
-                    saknar hus – placera dem här
+                    saknar {terms.group} – placera dem här
                   </p>
                 </CardBody>
               </Card>
@@ -102,7 +122,7 @@ export default async function AdminApartmentsPage() {
       />
 
       <section className="space-y-4">
-        <h2 className="text-lg font-semibold">Hus</h2>
+        <h2 className="text-lg font-semibold">{terms.Groups}</h2>
         <BuildingManager buildings={buildings} />
       </section>
     </div>

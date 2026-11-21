@@ -9,11 +9,11 @@ import {
   getUnassignedApartments,
 } from "@/lib/data";
 import type { Apartment } from "@/lib/types";
-import type { AssociationKind } from "@/config/features";
 import { floorLabel, formatApartmentNumber } from "@/lib/numbering";
-import { getSiteSettings } from "@/lib/site-settings";
+import { getSiteSettings, type SiteSettings } from "@/lib/site-settings";
 import { Badge, Card, CardBody, EmptyState, PageHeader } from "@/components/ui";
 import { BulkAddForm } from "../../bulk-add-form";
+import { BulkAddPropertiesForm } from "../../bulk-add-properties-form";
 import { CodeSection } from "../../code-section";
 import { MoveApartmentForm } from "../../move-apartment-form";
 
@@ -24,25 +24,34 @@ interface Props {
 /** Samlingsvyn för lägenheter som saknar hus använder samma sida. */
 const UNASSIGNED = "ej-placerade";
 
+/**
+ * Lägenheterna i ett hus, eller fastigheterna i ett område. Fastigheter har
+ * varken våningar, rum eller yta, så Fakta visas bara i en BRF. Planritning
+ * och Till salu visas bara när brytarna är påslagna.
+ */
 function ApartmentTable({
   apartments,
   buildings,
   currentBuildingId,
-  kind,
+  settings,
 }: {
   apartments: Apartment[];
   buildings: { id: string; name: string }[];
   currentBuildingId: string | null;
-  kind: AssociationKind;
+  settings: SiteSettings;
 }) {
+  const { kind, terms, features } = settings;
+  const facts = kind === "brf";
   return (
     <div className="overflow-x-auto rounded-card border border-border bg-surface">
-      <table className="w-full min-w-[720px] text-sm">
+      <table className={`w-full text-sm ${facts ? "min-w-[720px]" : "min-w-[560px]"}`}>
         <thead className="border-b border-border text-left text-muted">
           <tr>
-            <th className="px-4 py-3 font-medium">Lägenhet</th>
-            <th className="px-4 py-3 font-medium">Fakta</th>
-            <th className="px-4 py-3 font-medium">Planritning</th>
+            <th className="px-4 py-3 font-medium">{terms.Unit}</th>
+            {facts ? <th className="px-4 py-3 font-medium">Fakta</th> : null}
+            {features.floorPlans ? (
+              <th className="px-4 py-3 font-medium">Planritning</th>
+            ) : null}
             <th className="px-4 py-3 font-medium">Konto</th>
             <th className="px-4 py-3 font-medium">Flytta till</th>
             <th className="px-4 py-3 text-right font-medium">Åtgärd</th>
@@ -55,20 +64,24 @@ function ApartmentTable({
                 <span className="font-medium text-foreground">
                   {formatApartmentNumber(kind, a.number, a.standardNumber)}
                 </span>
-                {a.forSale ? (
+                {features.listings && a.forSale ? (
                   <Badge tone="brand" className="ml-2">
                     Till salu
                   </Badge>
                 ) : null}
               </td>
-              <td className="px-4 py-3 text-muted">
-                {[a.floor !== "" && floorLabel(Number(a.floor)), a.rooms, a.sizeSqm && `${a.sizeSqm} m²`]
-                  .filter(Boolean)
-                  .join(" · ") || "–"}
-              </td>
-              <td className="px-4 py-3 text-muted">
-                {a.floorPlanPath ? "Uppladdad" : "–"}
-              </td>
+              {facts ? (
+                <td className="px-4 py-3 text-muted">
+                  {[a.floor !== "" && floorLabel(Number(a.floor)), a.rooms, a.sizeSqm && `${a.sizeSqm} m²`]
+                    .filter(Boolean)
+                    .join(" · ") || "–"}
+                </td>
+              ) : null}
+              {features.floorPlans ? (
+                <td className="px-4 py-3 text-muted">
+                  {a.floorPlanPath ? "Uppladdad" : "–"}
+                </td>
+              ) : null}
               <td className="px-4 py-3 text-muted">
                 {a.ownerMemberId
                   ? "Aktiverat"
@@ -104,13 +117,14 @@ export default async function BuildingPage({ params }: Props) {
   const { id } = await params;
   const unassignedView = id === UNASSIGNED;
 
-  const [building, buildings, profile, { kind }] = await Promise.all([
+  const [building, buildings, profile, settings] = await Promise.all([
     unassignedView ? Promise.resolve(null) : getBuildingById(id),
     getBuildings(),
     getAssociationProfile(),
     getSiteSettings(),
   ]);
   if (!unassignedView && !building) notFound();
+  const { kind, terms } = settings;
 
   const apartments = unassignedView
     ? await getUnassignedApartments()
@@ -122,7 +136,7 @@ export default async function BuildingPage({ params }: Props) {
         title={unassignedView ? "Ej placerade" : building!.name}
         description={
           unassignedView
-            ? "Lägenheter som inte hör till något hus ännu. Placera dem för att få med dem i översikten."
+            ? `${terms.Units} som inte hör till något ${terms.group} ännu. Placera dem för att få med dem i översikten.`
             : building!.address || undefined
         }
         actions={
@@ -130,7 +144,7 @@ export default async function BuildingPage({ params }: Props) {
             href="/admin/lagenheter"
             className="text-sm font-medium text-brand-700 hover:underline"
           >
-            ← Alla hus
+            ← Alla {terms.groups}
           </Link>
         }
       />
@@ -139,8 +153,8 @@ export default async function BuildingPage({ params }: Props) {
         <EmptyState
           title={
             unassignedView
-              ? "Alla lägenheter är placerade"
-              : "Inga lägenheter i huset ännu"
+              ? `Alla ${terms.units} är placerade`
+              : `Inga ${terms.units} i ${terms.groupDefinite} ännu`
           }
         />
       ) : (
@@ -148,7 +162,7 @@ export default async function BuildingPage({ params }: Props) {
           apartments={apartments}
           buildings={buildings}
           currentBuildingId={unassignedView ? null : id}
-          kind={kind}
+          settings={settings}
         />
       )}
 
@@ -157,11 +171,11 @@ export default async function BuildingPage({ params }: Props) {
           apartments={apartments}
           scope={id}
           sender={{ name: profile.name, contactEmail: profile.contactEmail }}
-          title={unassignedView ? "Koder och brev" : "Koder och brev för huset"}
+          title={unassignedView ? "Koder och brev" : `Koder och brev för ${terms.groupDefinite}`}
         />
       ) : null}
 
-      {!unassignedView ? (
+      {!unassignedView && kind === "brf" ? (
         <Card>
           <CardBody className="space-y-4">
             <div>
@@ -177,6 +191,24 @@ export default async function BuildingPage({ params }: Props) {
               numberStart={building!.numberStart}
               numberTopDown={building!.numberTopDown}
             />
+          </CardBody>
+        </Card>
+      ) : null}
+
+      {/* Samfällighet: fastigheter i följd, utan våningar och lantmäterinummer. */}
+      {!unassignedView && kind === "samfallighet" ? (
+        <Card>
+          <CardBody className="space-y-4">
+            <div>
+              <h3 className="font-semibold">Lägg till {terms.units}</h3>
+              <p className="text-sm text-muted">
+                Numren löper i följd från {terms.groupDefinite}s startnummer (
+                {building!.numberStart}). Nummer som redan finns hoppas över,
+                och varje {terms.unit} går att ändra i efterhand – där skriver du
+                också in {terms.officialNumberDefinite}.
+              </p>
+            </div>
+            <BulkAddPropertiesForm buildingId={id} numberStart={building!.numberStart} />
           </CardBody>
         </Card>
       ) : null}

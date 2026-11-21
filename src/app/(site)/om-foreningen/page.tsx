@@ -35,19 +35,33 @@ export default async function AboutPage() {
   // Bostadsrätternas nyckeltal visas bara när brytaren keyFigures är påslagen.
   const figures = settings.features.keyFigures ? publishedFigures(economy) : [];
 
-  const facts: { label: string; value: string }[] = [
-    { label: "Byggår", value: info.builtYear ? String(info.builtYear) : "" },
-    {
-      label: "Antal lägenheter",
-      value: info.apartments ? String(info.apartments) : "",
-    },
-    { label: "Föreningsform", value: info.associationType },
-    { label: "Mark", value: info.landOwnership },
-    { label: "Uppvärmning", value: info.heating },
-    { label: "Bredband", value: info.broadband },
+  const { terms } = settings;
+  const facts: { label: string; value: string }[] = (
+    settings.kind === "samfallighet"
+      ? [
+          // Mark, uppvärmning och bredband gäller varje fastighet för sig.
+          { label: "Bildad", value: info.builtYear ? String(info.builtYear) : "" },
+          {
+            label: `Antal ${terms.units}`,
+            value: info.apartments ? String(info.apartments) : "",
+          },
+          { label: "Föreningsform", value: info.associationType },
+          { label: "Gemensamma anläggningar", value: info.commonAreas },
+        ]
+      : [
+          { label: "Byggår", value: info.builtYear ? String(info.builtYear) : "" },
+          {
+            label: "Antal lägenheter",
+            value: info.apartments ? String(info.apartments) : "",
+          },
+          { label: "Föreningsform", value: info.associationType },
+          { label: "Mark", value: info.landOwnership },
+          { label: "Uppvärmning", value: info.heating },
+          { label: "Bredband", value: info.broadband },
+        ]
     // Tom sträng och 0 betyder "inte ifyllt" – hellre ingen ruta än en ruta
     // med nollor och tomma rader, precis som på Fastigheten och För mäklare.
-  ].filter((fact) => fact.value);
+  ).filter((fact) => fact.value);
   const hasAside = facts.length > 0 || figures.length > 0;
 
   return (
@@ -91,7 +105,7 @@ export default async function AboutPage() {
                     href="/fastigheten"
                     className="link-more mt-5"
                   >
-                    Fler fakta om fastigheten <span aria-hidden="true" className="arrow">→</span>
+                    Fler fakta om {terms.areaDefinite} <span aria-hidden="true" className="arrow">→</span>
                   </Link>
                 </div>
               ) : null}

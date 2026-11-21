@@ -4,6 +4,8 @@ import { useActionState, useEffect, useRef, useState, useTransition } from "reac
 import type { FormState } from "@/lib/form";
 import type { BuildingWithCounts } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { unitCount, type Terms } from "@/config/terms";
+import { useSiteSettings, useTerms } from "@/components/site-settings-provider";
 import {
   Field,
   FormError,
@@ -18,12 +20,21 @@ import {
   updateBuildingAction,
 } from "./actions";
 
+/** "12 lgh" i en BRF, "12 fastigheter" i en samfällighet. */
+function shortCount(terms: Terms, count: number): string {
+  return terms.unitsAbbrev ? `${count} ${terms.unitsAbbrev}` : unitCount(terms, count);
+}
+
 /**
  * Skapa, döp om, sortera och ta bort hus. Ordningen styr i vilken följd korten
  * visas i registret. Samma mönster som grupperna på styrelsesidan: dra för mus,
  * pilknappar för pekskärm och tangentbord.
+ *
+ * I en samfällighet är det områden. De saknar våningar, så riktningen
+ * (uppifrån/nedifrån) som husen har finns inte där.
  */
 export function BuildingManager({ buildings }: { buildings: BuildingWithCounts[] }) {
+  const terms = useTerms();
   const [order, setOrder] = useState(buildings);
   const [dragId, setDragId] = useState<string | null>(null);
   const [overId, setOverId] = useState<string | null>(null);
@@ -110,7 +121,7 @@ export function BuildingManager({ buildings }: { buildings: BuildingWithCounts[]
               <BuildingRowForm building={b} />
 
               <span className="ml-auto text-sm text-muted">
-                {b.apartmentCount} lgh
+                {shortCount(terms, b.apartmentCount)}
               </span>
 
               <div className="flex items-center gap-1">
@@ -166,6 +177,7 @@ function MoveButton({
 }
 
 function BuildingRowForm({ building }: { building: BuildingWithCounts }) {
+  const { kind, terms } = useSiteSettings();
   const [state, action] = useActionState<FormState, FormData>(
     updateBuildingAction,
     {},
@@ -192,19 +204,21 @@ function BuildingRowForm({ building }: { building: BuildingWithCounts }) {
         name="numberStart"
         defaultValue={building.numberStart}
         aria-label={`Startnummer för ${building.name}`}
-        title="Första lägenhetsnumret vid massinläggning"
+        title={`Första ${terms.unitNumberDefinite} vid massinläggning`}
         inputMode="numeric"
         className="w-24"
       />
-      <label className="flex items-center gap-1.5 text-sm text-muted">
-        <input
-          type="checkbox"
-          name="numberTopDown"
-          defaultChecked={building.numberTopDown}
-          className="size-4 accent-brand-600"
-        />
-        Uppifrån
-      </label>
+      {kind === "brf" ? (
+        <label className="flex items-center gap-1.5 text-sm text-muted">
+          <input
+            type="checkbox"
+            name="numberTopDown"
+            defaultChecked={building.numberTopDown}
+            className="size-4 accent-brand-600"
+          />
+          Uppifrån
+        </label>
+      ) : null}
       <button type="submit" className="text-sm font-medium text-brand-700 hover:underline">
         Spara
       </button>
@@ -216,6 +230,7 @@ function BuildingRowForm({ building }: { building: BuildingWithCounts }) {
 }
 
 function DeleteBuildingButton({ building }: { building: BuildingWithCounts }) {
+  const { kind, terms } = useSiteSettings();
   const [state, action] = useActionState<FormState, FormData>(
     deleteBuildingAction,
     {},
@@ -226,11 +241,13 @@ function DeleteBuildingButton({ building }: { building: BuildingWithCounts }) {
   // går inte att ångra, så be om ett aktivt ja när det finns något att förlora.
   function confirmDelete(e: React.FormEvent<HTMLFormElement>) {
     if (count === 0) return;
+    const alsoDeleted =
+      kind === "brf"
+        ? "Planritningar och annonsfoton raderas också."
+        : `${terms.UnitsDefinite}s konton raderas också.`;
     const answer = window.confirm(
-      `Ta bort ${building.name} och ${count} ${count === 1 ? "lägenhet" : "lägenheter"}?
-
-` +
-        "Planritningar och annonsfoton raderas också. Det går inte att ångra.",
+      `Ta bort ${building.name} och ${unitCount(terms, count)}?\n\n` +
+        `${alsoDeleted} Det går inte att ångra.`,
     );
     if (!answer) e.preventDefault();
   }
@@ -242,7 +259,7 @@ function DeleteBuildingButton({ building }: { building: BuildingWithCounts }) {
         aria-label={`Ta bort ${building.name}`}
         title={
           count > 0
-            ? `Tar bort huset och ${count} ${count === 1 ? "lägenhet" : "lägenheter"}`
+            ? `Tar bort ${terms.groupDefinite} och ${unitCount(terms, count)}`
             : `Ta bort ${building.name}`
         }
         className="rounded border border-transparent px-2 py-1 text-sm font-medium text-red-600 hover:bg-red-50"
@@ -257,6 +274,7 @@ function DeleteBuildingButton({ building }: { building: BuildingWithCounts }) {
 }
 
 function NewBuildingForm() {
+  const { kind, terms } = useSiteSettings();
   const [state, action] = useActionState<FormState, FormData>(
     createBuildingAction,
     {},
@@ -269,43 +287,45 @@ function NewBuildingForm() {
 
   return (
     <form action={action} className="space-y-3 rounded-card border border-border bg-surface p-4">
-      <h3 className="font-semibold">Nytt hus</h3>
+      <h3 className="font-semibold">Nytt {terms.group}</h3>
       {state.error ? <FormError>{state.error}</FormError> : null}
       {state.success ? <FormSuccess>{state.success}</FormSuccess> : null}
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Namn" htmlFor="new-building-name" required hint="T.ex. Hus 43, Trapphus B.">
+        <Field label="Namn" htmlFor="new-building-name" required hint={terms.groupHint}>
           <Input id="new-building-name" name="name" ref={nameRef} required />
         </Field>
-        <Field label="Adress" htmlFor="new-building-address" hint="Valfri, t.ex. Solvägen 43.">
+        <Field label="Adress" htmlFor="new-building-address" hint={terms.groupAddressHint}>
           <Input id="new-building-address" name="address" />
         </Field>
         <Field
           label="Startnummer"
           htmlFor="new-building-start"
-          hint="Första lägenhetsnumret. Nollor behålls: 0312 ger fyrsiffriga nummer."
+          hint={terms.numberStartHint}
         >
           <Input
             id="new-building-start"
             name="numberStart"
-            defaultValue="0101"
+            defaultValue={terms.numberStartDefault}
             inputMode="numeric"
           />
         </Field>
-        <Field label="Riktning" htmlFor="new-building-direction" hint="Vilken våning som får de lägsta numren.">
-          <label className="flex items-center gap-2 py-2 text-sm">
-            <input
-              id="new-building-direction"
-              type="checkbox"
-              name="numberTopDown"
-              className="size-4 accent-brand-600"
-            />
-            Börja uppifrån i stället för på bottenplan
-          </label>
-        </Field>
+        {kind === "brf" ? (
+          <Field label="Riktning" htmlFor="new-building-direction" hint="Vilken våning som får de lägsta numren.">
+            <label className="flex items-center gap-2 py-2 text-sm">
+              <input
+                id="new-building-direction"
+                type="checkbox"
+                name="numberTopDown"
+                className="size-4 accent-brand-600"
+              />
+              Börja uppifrån i stället för på bottenplan
+            </label>
+          </Field>
+        ) : null}
       </div>
 
-      <SubmitButton>Lägg till hus</SubmitButton>
+      <SubmitButton>Lägg till {terms.group}</SubmitButton>
     </form>
   );
 }
