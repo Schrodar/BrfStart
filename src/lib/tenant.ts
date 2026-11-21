@@ -50,6 +50,8 @@ const ASSOCIATION_SCOPED_MODELS = new Set([
   "Display",
   "Notice",
   "DisplaySettings",
+  "FaqCategory",
+  "FaqItem",
   // Supportsessioner och inbjudningar hör till plattformspanelen, men scopas med
   // flit: en token som skapats för en förening kan då aldrig lösas in hos en annan.
   "SupportSession",

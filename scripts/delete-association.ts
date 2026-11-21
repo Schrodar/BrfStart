@@ -79,6 +79,8 @@ async function main() {
     agendaItems: await prisma.agendaItem.findMany({ where }),
     protocolSignatures: await prisma.protocolSignature.findMany({ where }),
     deviceTokens: await prisma.deviceToken.findMany({ where }),
+    faqCategories: await prisma.faqCategory.findMany({ where }),
+    faqItems: await prisma.faqItem.findMany({ where }),
   };
 
   // Filerna ligger under <associationId>/ i de delade bucketarna. Listan tas

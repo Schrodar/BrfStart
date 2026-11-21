@@ -67,6 +67,8 @@ const MODELS: Record<string, { label: string; nameField?: string }> = {
   Display: { label: "trapphustavla", nameField: "name" },
   Notice: { label: "anslag", nameField: "title" },
   DisplaySettings: { label: "tavlornas inställningar" },
+  FaqCategory: { label: "kategori bland vanliga frågor", nameField: "name" },
+  FaqItem: { label: "vanlig fråga", nameField: "question" },
 };
 
 const VERBS: Record<string, string> = {

@@ -28,6 +28,7 @@ export const navGroups = [
       { href: "/nyheter", label: "Nyheter" },
       { href: "/dokument", label: "Dokument" },
       { href: "/felanmalan", label: "Felanmälan" },
+      { href: "/vanliga-fragor", label: "Vanliga frågor" },
       { href: "/kontakt", label: "Kontakt" },
     ],
   },

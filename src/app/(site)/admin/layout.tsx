@@ -15,6 +15,7 @@ function adminNav(support: boolean): SubNavItem[] {
     { href: "/admin", label: "Översikt" },
     { href: "/admin/nyheter", label: "Nyheter" },
     { href: "/admin/dokument", label: "Dokument" },
+    { href: "/admin/vanliga-fragor", label: "Vanliga frågor" },
     {
       href: "/admin/styrelse",
       label: "Styrelse",

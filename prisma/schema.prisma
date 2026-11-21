@@ -147,6 +147,8 @@ model Association {
   contacts              Contact[]
   contactCategories     ContactCategory[]
   deviceTokens          DeviceToken[]
+  faqCategories         FaqCategory[]
+  faqItems              FaqItem[]
 }
 
 // ---------------------------------------------------------------------------
@@ -1217,4 +1219,53 @@ model DeviceToken {
 
   @@unique([associationId, expoPushToken])
   @@index([associationId, memberId])
+}
+
+// ---------------------------------------------------------------------------
+// Vanliga frågor – sidan /vanliga-fragor, redigeras under Admin → Vanliga frågor
+// ---------------------------------------------------------------------------
+
+/// En kategori bland de vanliga frågorna, t.ex. "Tvättstuga" eller "Ekonomi".
+/// Föreningen skapar sina egna. Ordningen styr sidan.
+model FaqCategory {
+  id            String      @id @default(uuid())
+  associationId String
+  association   Association @relation(fields: [associationId], references: [id], onDelete: Cascade)
+
+  name      String
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  items FaqItem[]
+
+  @@unique([associationId, name])
+  @@index([associationId, sortOrder])
+}
+
+/// En fråga med svar. Bara publicerade frågor syns för besökarna – utkast syns
+/// bara i admin och i förhandsgranskningen.
+model FaqItem {
+  id            String      @id @default(uuid())
+  associationId String
+  association   Association @relation(fields: [associationId], references: [id], onDelete: Cascade)
+
+  /// Null = utan kategori. SetNull: en borttagen kategori får aldrig radera
+  /// frågorna i den. Datalagret flyttar dem först dit admin valt.
+  categoryId String?
+  category   FaqCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+
+  question  String
+  /// Vanlig text. Tomrad = nytt stycke, "- " = punktlista. Webbadresser och
+  /// e-postadresser blir länkar. HTML tas aldrig emot och renderas aldrig.
+  answer    String
+  published Boolean @default(false)
+  /// Ordningen inom kategorin (lägre först). Skrivs om till 1..n vid sortering.
+  sortOrder Int     @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([associationId, published])
+  @@index([associationId, categoryId, sortOrder])
 }

@@ -18,6 +18,7 @@ export * from "./buildings";
 export * from "./displays";
 export * from "./documents";
 export * from "./economy";
+export * from "./faq";
 export * from "./invitations";
 export * from "./maintenance";
 export * from "./members";

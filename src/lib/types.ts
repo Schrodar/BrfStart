@@ -393,3 +393,49 @@ export interface Apartment {
 
   photos: ApartmentPhoto[];
 }
+
+/** En kategori bland de vanliga frågorna, t.ex. "Tvättstuga". Föreningen skapar sina egna. */
+export interface FaqCategory {
+  id: string;
+  name: string;
+  /** Kategoriernas inbördes ordning på sidan (lägre först). */
+  order: number;
+}
+
+/** En fråga med svar på sidan Vanliga frågor. */
+export interface FaqItem {
+  id: string;
+  /** Null = utan kategori. */
+  categoryId: string | null;
+  question: string;
+  /** Vanlig text: tomrad = nytt stycke, "- " = punktlista. Aldrig HTML. */
+  answer: string;
+  /** Utkast (false) syns bara i admin och i förhandsgranskningen. */
+  published: boolean;
+  /** Ordningen inom kategorin (lägre först). */
+  order: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/**
+ * En fråga så som sidan visar den. Medvetet smal: props till klientkomponenter
+ * hamnar i sidans payload, och besökaren behöver varken datum eller status.
+ */
+export interface FaqEntry {
+  id: string;
+  question: string;
+  answer: string;
+  /** Bara i förhandsgranskningen: frågan är ett utkast och syns inte för besökare. */
+  draft?: boolean;
+}
+
+/**
+ * En grupp på sidan: en kategori med sina frågor. id null = frågorna utan
+ * kategori, som alltid kommer sist.
+ */
+export interface FaqGroup {
+  id: string | null;
+  name: string;
+  items: FaqEntry[];
+}

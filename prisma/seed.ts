@@ -197,6 +197,90 @@ async function main() {
     },
   });
 
+  // Vanliga frågor: tre kategorier, publicerade frågor och ett utkast (som
+  // bara syns i admin och i förhandsgranskningen).
+  const faqCategory = async (name: string, sortOrder: number) =>
+    (await prisma.faqCategory.create({ data: { associationId, name, sortOrder } })).id;
+  const boende = await faqCategory("Boende", 1);
+  const tvatt = await faqCategory("Tvättstuga och förråd", 2);
+  const ekonomi = await faqCategory("Ekonomi", 3);
+
+  await prisma.faqItem.createMany({
+    data: [
+      {
+        associationId,
+        categoryId: boende,
+        sortOrder: 1,
+        published: true,
+        question: "Vad gör jag om något går sönder i lägenheten?",
+        answer:
+          "Det beror på vad som är trasigt. Föreningen ansvarar för till exempel stammar, ventilation och fönstrens utsida. Du ansvarar själv för lägenhetens inre, som ytskikt, vitvaror och blandare.\n\nÄr du osäker – gör en felanmälan så hjälper styrelsen dig vidare. Vid akuta fel, som en vattenläcka, ringer du jouren direkt.",
+      },
+      {
+        associationId,
+        categoryId: boende,
+        sortOrder: 2,
+        published: true,
+        question: "Får jag hyra ut min lägenhet i andra hand?",
+        answer:
+          "Ja, med styrelsens godkännande. Ansök skriftligt minst en månad innan uthyrningen börjar och ange skälet, hur länge den ska pågå och vem som ska hyra.\n\nSkäl som brukar godtas:\n- arbete eller studier på annan ort\n- provboende med en partner\n\nEtt godkännande gäller högst ett år i taget.",
+      },
+      {
+        associationId,
+        categoryId: boende,
+        sortOrder: 3,
+        published: true,
+        question: "Får jag renovera badrummet?",
+        answer:
+          "Ja, men arbeten som rör vatten, el eller bärande väggar kräver styrelsens tillstånd innan du börjar. Anlita behöriga hantverkare och spara intyget om våtrumsbehörighet.",
+      },
+      {
+        associationId,
+        categoryId: tvatt,
+        sortOrder: 1,
+        published: true,
+        question: "Hur bokar jag tvättstugan?",
+        answer:
+          "Du bokar på bokningstavlan i tvättstugan med din lägenhets bokningscylinder. Ett pass är tre timmar och du kan ha två pass bokade samtidigt.\n\nTänk på att:\n1. städa efter dig, även luddfiltret i torktumlaren\n2. tömma maskinerna när passet är slut\n3. ta bort cylindern om du inte ska tvätta",
+      },
+      {
+        associationId,
+        categoryId: tvatt,
+        sortOrder: 2,
+        published: true,
+        question: "Var ställer jag cykeln?",
+        answer:
+          "I cykelrummet i källaren under trapphus A. Taggen till din lägenhet ger tillträde. Cyklar som står utanför porten kan flyttas av styrelsen.",
+      },
+      {
+        associationId,
+        categoryId: ekonomi,
+        sortOrder: 1,
+        published: true,
+        question: "När ska månadsavgiften betalas?",
+        answer:
+          "Avgiften betalas i förskott, senast sista vardagen före varje ny månad. Avierna skickas kvartalsvis av förvaltaren, som också hjälper dig med autogiro.",
+      },
+      {
+        associationId,
+        categoryId: ekonomi,
+        sortOrder: 2,
+        published: true,
+        question: "Behöver jag ett bostadsrättstillägg i hemförsäkringen?",
+        answer:
+          "Nej. Föreningen har en gemensam bostadsrättsförsäkring för alla lägenheter. Du behöver däremot en vanlig hemförsäkring.",
+      },
+      {
+        associationId,
+        categoryId: boende,
+        sortOrder: 4,
+        published: false,
+        question: "Kommer det laddplatser i garaget?",
+        answer: "Styrelsen utreder laddplatser i garaget. Mer information kommer under våren.",
+      },
+    ],
+  });
+
   console.info(`✔ Seed klar för "${SLUG}".`);
 }
 

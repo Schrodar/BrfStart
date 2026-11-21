@@ -205,6 +205,7 @@ applikationens *Resource Limits*.
 - Dokument (publika)
 - För mäklare/köpare (föreningsfakta)
 - Felanmälan (formulär → e-post till styrelsen)
+- Vanliga frågor (sök, kategorier och utfällbara svar)
 - Kontakt, Integritetspolicy
 
 **Mina sidor** (lägenhetens konto, skapat med koden i brevet)
@@ -221,6 +222,26 @@ applikationens *Resource Limits*.
 - Felanmälningar (status, svar till anmälaren, mötesläge)
 - Till salu (annonser och annonsrätt) och trapphustavlor
 - Konton: admin-rätt för ledamöternas lägenhetskonton
+- Vanliga frågor: frågor och svar, utkast, kategorier, ordning med dra och
+  släpp, förhandsgranskning (se nedan)
+
+### Vanliga frågor
+
+Sidan `/vanliga-fragor` och adminsektionen Vanliga frågor (`/admin/vanliga-fragor`).
+Tabellerna är `FaqCategory` och `FaqItem`, scopade per förening som allt annat.
+Varje förening har alltså sina egna frågor, och en ny förening börjar tom.
+`db:seed` lägger in några demofrågor.
+
+- Bara publicerade frågor hämtas till den publika sidan. Utkast syns i admin
+  och i förhandsgranskningen (`/admin/vanliga-fragor/forhandsgranska`).
+- Svaren är vanlig text. En tom rad ger ett nytt stycke, och `- ` och `1. `
+  ger listor. Webbadresser och e-postadresser blir länkar. HTML tas inte emot
+  och renderas aldrig.
+- När en kategori tas bort raderas aldrig frågorna i den. Admin väljer en annan
+  kategori eller "Utan kategori", och flytten sker i samma transaktion.
+- Sidan förrenderas vid bygget och läser då tabellerna. Tabellerna måste alltså
+  finnas i databasen innan en version med Vanliga frågor deployas (se ordningen
+  nedan).
 
 **Supportläge** (JnM)
 
@@ -260,7 +281,8 @@ applikationens *Resource Limits*.
 src/
   app/
     (publika sidor)      page.tsx, om-foreningen, styrelse, nyheter, dokument,
-                         for-maklare, felanmalan, kontakt, integritetspolicy
+                         for-maklare, felanmalan, vanliga-fragor, kontakt,
+                         integritetspolicy
     logga-in, aktivera   Inloggning och aktivering med koden i brevet
     medlem/              Inloggat medlemsområde (skyddat)
     admin/               Adminpanel (skyddad, endast styrelse)
