@@ -78,6 +78,16 @@ enum ListingStatus {
   published
 }
 
+/// Föreningstyp. Styr orden på sajten (lägenhet eller fastighet, hus eller
+/// område) och vilka funktioner som är påslagna som standard. Typerna och
+/// standardvärdena finns i src/config/features.ts.
+enum AssociationKind {
+  /// Bostadsrättsförening.
+  brf
+  /// Samfällighetsförening.
+  samfallighet
+}
+
 // ---------------------------------------------------------------------------
 // Tenant
 // ---------------------------------------------------------------------------
@@ -116,6 +126,13 @@ model Association {
   /// Logotyp i styrelseappen, i den publika bucketen news-images:
   /// <associationId>/profil/<uuid>.<ext>. Null = appen visar initialerna.
   logoPath   String?
+
+  /// Föreningstyp. Ändras av JnM i plattformspanelen.
+  kind     AssociationKind @default(brf)
+  /// Strömbrytarna som avviker från typens standard, t.ex. {"displays": false}.
+  /// Saknas en nyckel gäller typens standard (src/config/features.ts). Ändras
+  /// av JnM i plattformspanelen.
+  features Json            @default("{}")
 
   members               Member[]
   news                  NewsPost[]
