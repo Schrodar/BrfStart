@@ -17,6 +17,8 @@ import type {
   MemberMaintenanceRequest,
   MemberMaintenanceSummary,
 } from "@/lib/types";
+import type { AssociationKind } from "@/config/features";
+import { getSiteSettings } from "@/lib/site-settings";
 import { getTenantDb } from "@/lib/tenant";
 import {
   hasStatusUpdate,
@@ -30,34 +32,67 @@ export {
   maintenanceStatusLabel,
 } from "@/lib/maintenance-status";
 
-/** Kategorierna en ny förening startar med. Går att ändra i admin efteråt. */
-export const DEFAULT_MAINTENANCE_CATEGORIES = [
-  "VVS / vatten",
-  "El / belysning",
-  "Hiss",
-  "Tvättstuga",
-  "Utomhus / gård",
-  "Övrigt",
-];
+/**
+ * Kategorierna en ny förening startar med, efter typ. Går att ändra i admin
+ * efteråt. En samfällighet felanmäler de gemensamma anläggningarna i stället
+ * för husets.
+ */
+const CATEGORIES_BY_KIND: Record<AssociationKind, string[]> = {
+  brf: ["VVS / vatten", "El / belysning", "Hiss", "Tvättstuga", "Utomhus / gård", "Övrigt"],
+  samfallighet: [
+    "Vägar och gångvägar",
+    "Belysning",
+    "Lekplats",
+    "Grönytor och träd",
+    "Snöröjning och halka",
+    "Övrigt",
+  ],
+};
+
+/** BRF:ens kategorier – demodatan (prisma/seed.ts och demoföreningarna) är BRF:er. */
+export const DEFAULT_MAINTENANCE_CATEGORIES = CATEGORIES_BY_KIND.brf;
+
+export function defaultMaintenanceCategories(kind: AssociationKind): string[] {
+  return CATEGORIES_BY_KIND[kind];
+}
 
 /**
- * Startvärden för felanmälningssidan.
+ * Startvärden för felanmälningssidan, efter typ.
  *
  * Telefonnumren lämnas TOMMA med flit: tomt nummer döljer rutan, och ett
  * ärvt platshållarnummer (siteConfig har 020-00 00 00 i mallen) skulle
  * publiceras som föreningens jour. Texterna står kvar eftersom de är allmänna
  * formuleringar om ansvarsgränsen, inte påståenden om en viss fastighet.
  */
-export const DEFAULT_MAINTENANCE_SETTINGS: MaintenanceSettings = {
-  introText:
-    "Felanmälan gäller fastigheten och de gemensamma utrymmena – det som föreningen ansvarar för. Fel inne i din egen lägenhet ansvarar du som boende för själv, till exempel egna vitvaror, ytskikt och inredning.",
-  emergencyPhone: "",
-  emergencyText: "",
-  caretakerName: "",
-  caretakerPhone: "",
-  caretakerText:
-    "Fastighetsskötaren är en upphandlad tjänst utanför styrelsen. Beställer du arbete som rör din egen lägenhet betalar du det själv.",
+const SETTINGS_BY_KIND: Record<AssociationKind, MaintenanceSettings> = {
+  brf: {
+    introText:
+      "Felanmälan gäller fastigheten och de gemensamma utrymmena – det som föreningen ansvarar för. Fel inne i din egen lägenhet ansvarar du som boende för själv, till exempel egna vitvaror, ytskikt och inredning.",
+    emergencyPhone: "",
+    emergencyText: "",
+    caretakerName: "",
+    caretakerPhone: "",
+    caretakerText:
+      "Fastighetsskötaren är en upphandlad tjänst utanför styrelsen. Beställer du arbete som rör din egen lägenhet betalar du det själv.",
+  },
+  samfallighet: {
+    introText:
+      "Felanmälan gäller samfällighetens gemensamma anläggningar – till exempel vägar, belysning, lekplats och grönytor. Fel på din egen fastighet ansvarar du som fastighetsägare för själv.",
+    emergencyPhone: "",
+    emergencyText: "",
+    caretakerName: "",
+    caretakerPhone: "",
+    caretakerText:
+      "Skötseln är en upphandlad tjänst utanför styrelsen. Beställer du arbete som rör din egen fastighet betalar du det själv.",
+  },
 };
+
+/** BRF:ens startvärden – se DEFAULT_MAINTENANCE_CATEGORIES. */
+export const DEFAULT_MAINTENANCE_SETTINGS = SETTINGS_BY_KIND.brf;
+
+export function defaultMaintenanceSettings(kind: AssociationKind): MaintenanceSettings {
+  return SETTINGS_BY_KIND[kind];
+}
 
 function toCategory(c: DbCategory): MaintenanceCategory {
   return {
@@ -287,11 +322,12 @@ export async function reorderMaintenanceCategories(
 // Inställningar
 // ---------------------------------------------------------------------------
 
-/** Saknas raden används standardvärdena – sidan ska fungera direkt. */
+/** Saknas raden används typens standardvärden – sidan ska fungera direkt. */
 export async function getMaintenanceSettings(): Promise<MaintenanceSettings> {
   const { db } = await getTenantDb();
   const row = await db.maintenanceSettings.findFirst();
-  return row ? toSettings(row) : DEFAULT_MAINTENANCE_SETTINGS;
+  if (row) return toSettings(row);
+  return defaultMaintenanceSettings((await getSiteSettings()).kind);
 }
 
 export async function updateMaintenanceSettings(
