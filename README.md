@@ -136,9 +136,57 @@ Lägg till en ny förening (ny deploy):
 
 ```bash
 npm run association:create -- <slug> "<Föreningens namn>"   # skapa tenant-raden
+# en samfällighet: lägg till --typ samfallighet (se Föreningstyp nedan)
 # sätt ASSOCIATION_SLUG=<slug> i den deployens .env
 npm run admin:invite -- <slug> <admin-epost> <sajtens-adress>  # bjud in styrelse-admin
 ```
+
+## Föreningstyp och strömbrytare
+
+Samma kod gäller både bostadsrättsföreningar och samfällighetsföreningar.
+Två fält på föreningsraden avgör vad sajten visar:
+
+- **`Association.kind`** – typen, `brf` eller `samfallighet`. Den väljer orden
+  (lägenhet/fastighet, hus/område, boende/medlemmar, se
+  [`src/config/terms.ts`](src/config/terms.ts)), registrets form (våningar och
+  Lantmäteriets nummer, eller områden och fastighetsbeteckning), faktasidorna
+  och startvärdena för felanmälan.
+- **`Association.features`** – strömbrytarna som avviker från typens standard,
+  t.ex. `{"displays": false}`. Saknas en nyckel gäller standarden.
+
+Brytarna och standardvärdena per typ står i
+[`src/config/features.ts`](src/config/features.ts):
+
+| Brytare | Funktion | BRF | Samfällighet |
+|---|---|:---:|:---:|
+| `listings` | Till salu, och Sälja bostaden på Mina sidor | på | av |
+| `displays` | Digitala trapphustavlor | på | av |
+| `floorPlans` | Planritningar, och Min lägenhet på Mina sidor | på | av |
+| `brokerPage` | För mäklare | på | av |
+| `keyFigures` | Bostadsrätternas nyckeltal | på | av |
+| `faq` | Vanliga frågor | på | på |
+
+**Typen och brytarna ändras av JnM i plattformspanelen** (JohanIt, föreningens
+sida). Admin, Mina sidor och tavlornas API följer ändringen direkt. De publika
+sidorna ligger i cachen och byggs om inom tio minuter (`revalidate` i
+root-layouten).
+
+En avstängd funktion har varken flikar, länkar eller sidor:
+
+- Varje sida som hör till funktionen anropar `requireFeature()` och ger 404.
+  Sidan kontrollerar själv, inte bara layouten (se `3b70ed7`).
+- Varje server action anropar `assertFeature()`.
+- Menyerna byggs av `buildNavGroups(settings)` i
+  [`src/config/site.ts`](src/config/site.ts).
+
+I koden läses typ, ord och brytare med `getSiteSettings()`
+([`src/lib/site-settings.ts`](src/lib/site-settings.ts)) på servern och med
+`useTerms()` / `useFeatures()` i klientkomponenter.
+
+**En ny brytare:** lägg till nyckeln i `FEATURES` med namn, beskrivning och
+standardvärde per typ, och kontrollera den på sidorna och i actions enligt ovan.
+Ingen schemaändring behövs. Kör sedan `npm run schema:sync` i JohanIt, som
+kopierar katalogen dit.
 
 ## Styrelsearbetet (BrfApp)
 
@@ -329,6 +377,7 @@ npm run db:push    # synka schema till databasen (utan migrationsfiler)
 npm run db:migrate # skapa/apply migration (dev)
 npm run db:seed    # seeda demoinnehåll
 npm run db:studio  # Prisma Studio (bläddra i datan)
+npm run association:create  # skapa en förening; --typ samfallighet för en samfällighet
 npm run admin:invite    # bjud in en styrelseadmin (engångslänk)
 npm run support:link    # supportlänk till en förenings adminpanel
 npm run members:legacy  # ta bort gamla personliga boendekonton (torrkörning utan --bekrafta)
