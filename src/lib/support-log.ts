@@ -1,4 +1,4 @@
-import { cache } from "react";
+import { workUnitAsyncStorage } from "next/dist/server/app-render/work-unit-async-storage.external";
 import { parseAssociationKind } from "@/config/features";
 import { TERMS, type Terms } from "@/config/terms";
 import { prisma } from "@/lib/prisma";
@@ -14,9 +14,10 @@ import { prisma } from "@/lib/prisma";
  *
  * Loggningen sker i tenant-klienten (src/lib/tenant.ts), så varje skrivning
  * kommer med utan att någon action behöver komma ihåg det. Att det är support
- * som skriver vet vi från requireAdmin(): den markerar requesten via
- * markSupportRequest() när den släpper in ett supportläge. Ingen cookie läses
- * här – en vanlig styrelseinloggning i samma webbläsare loggas därför inte.
+ * som skriver vet vi från requireAdmin() och requireSupport(): de markerar
+ * requesten via markSupportRequest() när de släpper in ett supportläge. Ingen
+ * cookie läses här – en vanlig styrelseinloggning i samma webbläsare loggas
+ * därför inte.
  *
  * Bas-`prisma` används med flit: loggraden och förhämtningen får inte gå genom
  * tenant-klienten, då skulle loggningen logga sig själv. associationId sätts
@@ -29,27 +30,55 @@ export interface SupportActor {
   adminEmail: string;
 }
 
-interface RequestState {
-  actor: SupportActor | null;
-  /** Redan loggade ändringar i den här requesten – en omsortering blir en rad. */
+interface SupportRequest {
+  actor: SupportActor;
+  /** Redan loggade ändringar i den här requesten – samma rad loggas en gång. */
   seen: Set<string>;
 }
 
-/** Per request i Next; utanför en request (skript) en ny tom tillstånd varje gång. */
-const requestState = cache((): RequestState => ({ actor: null, seen: new Set() }));
+/**
+ * Supportläget per request, nycklat på Nexts arbetsenhet för requesten – samma
+ * lager som cookies() och headers() läser. Objektet är detsamma genom hela
+ * requesten: i en server action, i renderingen efter den och i en vanlig
+ * sidrendering. Utanför en request (skripten) finns inget, och inget loggas.
+ *
+ * React cache() går inte att använda här. Utanför Reacts rendering, alltså i
+ * varje server action, får varje anrop ett nytt tomt tillstånd. Tenant-klienten
+ * såg därför aldrig aktören som guarden hade satt, och ingen ändring loggades.
+ * Felet upptäcktes 21 november 2026.
+ */
+const supportRequests = new WeakMap<object, SupportRequest>();
 
-/** Anropas av requireAdmin() när requesten körs i ett supportläge. */
+/** Anropas av requireAdmin() och requireSupport() när requesten körs i ett supportläge. */
 export function markSupportRequest(actor: SupportActor): void {
-  requestState().actor = actor;
+  const store = workUnitAsyncStorage.getStore();
+  if (!store) {
+    // Guarden har nyss läst supportcookien, så det finns en request. Syns den
+    // ändå inte här når vi inte Nexts lager, till exempel efter en uppgradering
+    // av Next. Då stoppas supportläget hellre än att det skriver utan logg.
+    throw new Error("Supportloggen når inte requesten. Supportläget stoppas.");
+  }
+  const current = supportRequests.get(store);
+  if (current) current.actor = actor;
+  else supportRequests.set(store, { actor, seen: new Set() });
+}
+
+/** Requestens supportläge, annars null. Billigt – ingen databasfråga. */
+function currentSupportRequest(): SupportRequest | null {
+  const store = workUnitAsyncStorage.getStore();
+  return (store && supportRequests.get(store)) ?? null;
 }
 
 /** Pågående supportläge i requesten, annars null. Billigt – ingen databasfråga. */
 export function currentSupportActor(): SupportActor | null {
-  return requestState().actor;
+  return currentSupportRequest()?.actor ?? null;
 }
 
-/** Vad en tabell heter för styrelsen, och vilket fält som namnger raden. */
-const MODELS: Record<string, { label: string; nameField?: string }> = {
+/**
+ * Vad en tabell heter för styrelsen, och vilket fält som namnger raden. `many`
+ * är pluralen för en massåtgärd som rör flera rader på en gång.
+ */
+const MODELS: Record<string, { label: string; many?: string; nameField?: string }> = {
   Association: { label: "föreningens namn och kontaktuppgifter" },
   Member: { label: "medlem", nameField: "fullName" },
   MemberInvitation: { label: "inbjudan", nameField: "fullName" },
@@ -63,7 +92,7 @@ const MODELS: Record<string, { label: string; nameField?: string }> = {
   // Hus/område och lägenhet/fastighet följer föreningens typ – se TYPED_LABELS.
   Building: { label: "hus", nameField: "name" },
   Apartment: { label: "lägenhet", nameField: "number" },
-  ApartmentPhoto: { label: "lägenhetsbild" },
+  ApartmentPhoto: { label: "lägenhetsbild", many: "lägenhetsbilder" },
   SiteContent: { label: "sidinnehåll" },
   AssociationInfo: { label: "föreningsfakta" },
   EconomyFigures: { label: "ekonomiska nyckeltal" },
@@ -151,10 +180,11 @@ export async function recordSupportChange(input: {
 
     const verb = VERBS[operation];
     const key = `${model}:${verb}:${rowId}`;
-    const state = requestState();
-    if (state.seen.has(key)) return;
-    state.seen.add(key);
+    const seen = currentSupportRequest()?.seen;
+    if (seen?.has(key)) return;
+    seen?.add(key);
 
+    const label = await typedLabel(model, associationId);
     await prisma.auditEvent.create({
       data: {
         platformAdminId: actor.platformAdminId,
@@ -162,7 +192,7 @@ export async function recordSupportChange(input: {
         associationId,
         action: "support.change",
         target: actor.sessionId,
-        summary: describe(model, verb, row, await typedLabel(model, associationId)),
+        summary: describe(model, verb, row, label, typeof count === "number" ? count : undefined),
       },
     });
   } catch (error) {
@@ -170,17 +200,22 @@ export async function recordSupportChange(input: {
   }
 }
 
+interface Label {
+  one: string;
+  many?: string;
+}
+
 /** Tabeller vars namn följer föreningens typ: hus/område, lägenhet/fastighet. */
-const TYPED_LABELS: Record<string, (terms: Terms) => string> = {
-  Building: (terms) => terms.group,
-  Apartment: (terms) => terms.unit,
+const TYPED_LABELS: Record<string, (terms: Terms) => Label> = {
+  Building: (terms) => ({ one: terms.group, many: terms.groups }),
+  Apartment: (terms) => ({ one: terms.unit, many: terms.units }),
 };
 
 /**
  * Namnet enligt föreningens typ, eller undefined för övriga tabeller. Typen
  * hämtas med bas-`prisma` (se ovan) och bara för de här tabellerna.
  */
-async function typedLabel(model: string, associationId: string): Promise<string | undefined> {
+async function typedLabel(model: string, associationId: string): Promise<Label | undefined> {
   const label = TYPED_LABELS[model];
   if (!label) return undefined;
   const association = await prisma.association.findUnique({
@@ -190,10 +225,17 @@ async function typedLabel(model: string, associationId: string): Promise<string 
   return label(TERMS[parseAssociationKind(association?.kind)]);
 }
 
-/** "Ändrade nyhet ”Vårstädning”" – eller bara "Ändrade föreningsfakta". */
-function describe(model: string, verb: string, row: Row, typed?: string): string {
+/**
+ * "Ändrade nyhet ”Vårstädning”", "Skapade 5 fastigheter" – eller bara
+ * "Ändrade föreningsfakta".
+ */
+function describe(model: string, verb: string, row: Row, typed?: Label, count?: number): string {
   const { nameField } = MODELS[model];
-  const label = typed ?? MODELS[model].label;
+  // En massåtgärd (createMany, eller deleteMany på annat än id) har ingen
+  // enskild rad att namnge, men antalet säger vad som hände.
+  const many = typed?.many ?? MODELS[model].many;
+  if (!row && many && count !== undefined && count > 1) return `${verb} ${count} ${many}`;
+  const label = typed?.one ?? MODELS[model].label;
   const raw = nameField ? row?.[nameField] : undefined;
   const name = typeof raw === "string" ? raw.trim() : "";
   return name ? `${verb} ${label} ”${name}”` : `${verb} ${label}`;
