@@ -274,9 +274,13 @@ Miljövariabler per förening (se `.env.example`):
 | `RESEND_API_KEY`, `EMAIL_FROM` (samma i alla deployer) | | ✓ |
 | `ADMIN_NOTIFICATION_EMAIL` (valfri) | | ✓ |
 
-"Vid bygget" gäller publika värden och `ASSOCIATION_SLUG` som *Build Variable*.
-`DATABASE_URL` ska i stället monteras som BuildKit-secret med id `DATABASE_URL`,
-aldrig som ett vanligt build-argument. De publika sidorna
+"Vid bygget" = tillgänglig vid bygget i Coolify, med appens *Build secrets*
+satt till *Docker BuildKit secrets*. Coolify skickar då varje byggvariabel som
+BuildKit-secret med variabelns namn som id, och Dockerfilen monterar dem i
+byggsteget. `DATABASE_URL` får aldrig gå som vanligt build-argument, och
+bygget stoppar om den saknas som secret. Hemligheter som bara behövs vid
+körning (`SUPABASE_SERVICE_ROLE_KEY`, Redis- och Resend-nycklarna) ska inte
+vara tillgängliga vid bygget. De publika sidorna
 förrenderas med föreningens data, så bygget läser databasen, och `NEXT_PUBLIC_*`
 bakas in i klientkoden – ändras de krävs ett nytt bygge, inte bara omstart.
 `DIRECT_URL` behövs bara när migreringar körs (lokalt), inte i Coolify.

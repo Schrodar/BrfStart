@@ -9,10 +9,16 @@
 #
 # Varje förening byggs för sig: de publika sidorna förrenderas med föreningens
 # data redan vid bygget, och NEXT_PUBLIC_* bakas in i klientkoden. Bygget
-# behöver därför databasen och föreningens variabler. Publika variabler och
-# ASSOCIATION_SLUG skickas som byggargument. DATABASE_URL måste tillföras som
-# BuildKit-secret med id DATABASE_URL, aldrig som ARG. Med Docker CLI:
-# docker build --secret id=DATABASE_URL,env=DATABASE_URL ...
+# behöver därför databasen och föreningens variabler. DATABASE_URL måste
+# tillföras som BuildKit-secret med id DATABASE_URL, aldrig som ARG.
+#
+# I Coolify: sätt appens Build secrets till "Docker BuildKit secrets" och låt
+# byggvariablerna vara tillgängliga vid bygget. Coolify skickar då varje
+# byggvariabel som secret med variabelns namn som id, och inga byggargument.
+# Därför monteras även ASSOCIATION_SLUG och NEXT_PUBLIC_* som secrets i
+# byggsteget. Med Docker CLI går de publika värdena lika bra som --build-arg:
+# docker build --secret id=DATABASE_URL,env=DATABASE_URL \
+#   --build-arg ASSOCIATION_SLUG=... --build-arg NEXT_PUBLIC_SITE_URL=... .
 
 FROM node:22.23.5-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb AS base
 # Prisma läser OpenSSL-versionen från systemet för att välja rätt motor.
@@ -42,7 +48,15 @@ ENV NEXT_TELEMETRY_DISABLED=1
 # undan de sajter som redan kör. Räcker gott för det här projektet.
 ENV NODE_OPTIONS=--max-old-space-size=1536
 
-RUN --mount=type=secret,id=DATABASE_URL,env=DATABASE_URL,required=true npm run build
+# Slug och publika värden kommer som secret (Coolify) eller som ARG ovan
+# (Docker CLI). En secret som saknas hoppas över; bara DATABASE_URL krävs.
+RUN --mount=type=secret,id=DATABASE_URL,env=DATABASE_URL,required=true \
+    --mount=type=secret,id=ASSOCIATION_SLUG,env=ASSOCIATION_SLUG \
+    --mount=type=secret,id=NEXT_PUBLIC_SITE_URL,env=NEXT_PUBLIC_SITE_URL \
+    --mount=type=secret,id=NEXT_PUBLIC_SUPABASE_URL,env=NEXT_PUBLIC_SUPABASE_URL \
+    --mount=type=secret,id=NEXT_PUBLIC_SUPABASE_ANON_KEY,env=NEXT_PUBLIC_SUPABASE_ANON_KEY \
+    --mount=type=secret,id=NEXT_PUBLIC_HERO_VIDEO,env=NEXT_PUBLIC_HERO_VIDEO \
+    npm run build
 
 # --- Körning -----------------------------------------------------------------
 FROM base AS runner
