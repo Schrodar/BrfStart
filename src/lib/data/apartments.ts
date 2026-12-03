@@ -17,7 +17,10 @@ import {
 
 type DbApartmentWithPhotos = DbApartment & { photos: DbApartmentPhoto[] };
 
-const withPhotos = { photos: { orderBy: { sortOrder: "asc" } } } as const;
+// Relationer omfattas inte av tenant-extensionens filter på huvudfrågan.
+const withPhotos = (associationId: string) => ({
+  photos: { where: { associationId }, orderBy: { sortOrder: "asc" as const } },
+});
 
 function toPhoto(p: DbApartmentPhoto): ApartmentPhoto {
   return {
@@ -90,10 +93,10 @@ function listingRank(a: Apartment): number {
 
 /** Alla lägenheter som är till salu – utkast och publicerade (admin/Till salu). */
 export async function getListings(): Promise<Apartment[]> {
-  const { db } = await getTenantDb();
+  const { db, associationId } = await getTenantDb();
   const rows = await db.apartment.findMany({
     where: { forSale: true },
-    include: withPhotos,
+    include: withPhotos(associationId),
   });
   return rows
     .map((a) => toApartment(a, null))
@@ -114,29 +117,29 @@ export async function countSubmittedListings(): Promise<number> {
 
 /** Lägenheter som INTE är till salu – urvalet när en ny annons ska påbörjas. */
 export async function getApartmentsNotForSale(): Promise<Apartment[]> {
-  const { db } = await getTenantDb();
+  const { db, associationId } = await getTenantDb();
   const rows = await db.apartment.findMany({
     where: { forSale: false },
-    include: withPhotos,
+    include: withPhotos(associationId),
   });
   return rows.map((a) => toApartment(a, null)).sort((x, y) => compareApartmentNumbers(x.number, y.number));
 }
 
 export async function getPublishedListings(): Promise<Apartment[]> {
-  const { db } = await getTenantDb();
+  const { db, associationId } = await getTenantDb();
   const rows = await db.apartment.findMany({
     where: { forSale: true, listingStatus: "published" },
-    include: withPhotos,
+    include: withPhotos(associationId),
     orderBy: { publishedAt: "desc" },
   });
   return rows.map((a) => toApartment(a, null));
 }
 
 export async function getListingById(id: string): Promise<Apartment | null> {
-  const { db } = await getTenantDb();
+  const { db, associationId } = await getTenantDb();
   const a = await db.apartment.findFirst({
     where: { id, forSale: true, listingStatus: "published" },
-    include: withPhotos,
+    include: withPhotos(associationId),
   });
   if (!a) return null;
   // Publikt renderas ALDRIG en signerad URL – den går ut efter en timme och
@@ -185,25 +188,25 @@ export async function getOwnedApartmentNumber(
 export async function getOwnedApartment(
   memberId: string,
 ): Promise<Apartment | null> {
-  const { db } = await getTenantDb();
+  const { db, associationId } = await getTenantDb();
   const a = await db.apartment.findFirst({
     where: { ownerMemberId: memberId },
-    include: withPhotos,
+    include: withPhotos(associationId),
   });
   if (!a) return null;
   return toApartment(a, await floorPlanUrlFor(a, true));
 }
 
 export async function getApartmentById(id: string): Promise<Apartment | null> {
-  const { db } = await getTenantDb();
-  const a = await db.apartment.findFirst({ where: { id }, include: withPhotos });
+  const { db, associationId } = await getTenantDb();
+  const a = await db.apartment.findFirst({ where: { id }, include: withPhotos(associationId) });
   if (!a) return null;
   return toApartment(a, await floorPlanUrlFor(a, true));
 }
 
 export async function getAllApartments(): Promise<Apartment[]> {
-  const { db } = await getTenantDb();
-  const rows = await db.apartment.findMany({ include: withPhotos });
+  const { db, associationId } = await getTenantDb();
+  const rows = await db.apartment.findMany({ include: withPhotos(associationId) });
   return rows.map((a) => toApartment(a, null)).sort((x, y) => compareApartmentNumbers(x.number, y.number));
 }
 
@@ -211,20 +214,20 @@ export async function getAllApartments(): Promise<Apartment[]> {
 export async function getApartmentsByBuilding(
   buildingId: string,
 ): Promise<Apartment[]> {
-  const { db } = await getTenantDb();
+  const { db, associationId } = await getTenantDb();
   const rows = await db.apartment.findMany({
     where: { buildingId },
-    include: withPhotos,
+    include: withPhotos(associationId),
   });
   return rows.map((a) => toApartment(a, null)).sort((x, y) => compareApartmentNumbers(x.number, y.number));
 }
 
 /** Lägenheter utan hus – de visas samlat och kan placeras i rätt hus. */
 export async function getUnassignedApartments(): Promise<Apartment[]> {
-  const { db } = await getTenantDb();
+  const { db, associationId } = await getTenantDb();
   const rows = await db.apartment.findMany({
     where: { buildingId: null },
-    include: withPhotos,
+    include: withPhotos(associationId),
   });
   return rows.map((a) => toApartment(a, null)).sort((x, y) => compareApartmentNumbers(x.number, y.number));
 }
@@ -453,16 +456,33 @@ export async function releaseApartmentOf(memberId: string): Promise<void> {
   if (owned) await releaseApartment(owned.id);
 }
 
+/** Verifiera föreningen innan en uppladdning får någon sidoeffekt. */
+export async function getApartmentPhotoUploadPrefix(apartmentId: string): Promise<string | null> {
+  const { db, associationId } = await getTenantDb();
+  const apartment = await db.apartment.findFirst({
+    where: { id: apartmentId, associationId },
+    select: { id: true },
+  });
+  return apartment ? `${associationId}/${apartment.id}` : null;
+}
+
 export async function addPhoto(
   apartmentId: string,
   path: string,
   caption = "",
 ): Promise<void> {
   const { db, associationId } = await getTenantDb();
-  const sortOrder = await db.apartmentPhoto.count({ where: { apartmentId } });
-  await db.apartmentPhoto.create({
-    data: { associationId, apartmentId, path, caption, sortOrder },
-  });
+  await db.$transaction(async (tx) => {
+    const apartment = await tx.apartment.findFirst({
+      where: { id: apartmentId, associationId },
+      select: { id: true },
+    });
+    if (!apartment) throw new Error("Lägenheten finns inte i föreningen.");
+    const sortOrder = await tx.apartmentPhoto.count({ where: { apartmentId, associationId } });
+    await tx.apartmentPhoto.create({
+      data: { associationId, apartmentId: apartment.id, path, caption, sortOrder },
+    });
+  }, { isolationLevel: "Serializable" });
 }
 
 /** Tar bort ett foto och returnerar dess path (för storage-cleanup). */
@@ -527,10 +547,10 @@ export async function createApartment(
 export async function deleteApartment(
   id: string,
 ): Promise<{ floorPlanPath: string | null; photoPaths: string[] }> {
-  const { db } = await getTenantDb();
+  const { db, associationId } = await getTenantDb();
   const a = await db.apartment.findFirst({
     where: { id },
-    include: { photos: true },
+    include: withPhotos(associationId),
   });
   if (!a) return { floorPlanPath: null, photoPaths: [] };
   const photoPaths = a.photos.map((p) => p.path);

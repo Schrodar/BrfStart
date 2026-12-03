@@ -54,7 +54,11 @@ export function GroupManager({ groups }: { groups: BoardGroupWithMembers[] }) {
 
   // Servern är sanningen: efter en revalidering (namnbyte, ny grupp, sparad
   // ordning) kommer nya props och ersätter den lokala listan.
-  useEffect(() => setOrder(groups), [groups]);
+  const [previousGroups, setPreviousGroups] = useState(groups);
+  if (previousGroups !== groups) {
+    setPreviousGroups(groups);
+    setOrder(groups);
+  }
 
   function persist(next: BoardGroupWithMembers[]) {
     setOrder(next);

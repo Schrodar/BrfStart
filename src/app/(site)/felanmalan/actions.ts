@@ -96,10 +96,16 @@ export async function submitMaintenance(
   });
   if (!result.ok) return { error: result.error };
 
+  // Mejlet till styrelsen kastar aldrig: ärendet är sparat även om det inte
+  // går iväg. Anmälarens e-post blir svarsadress, så att styrelsen kan svara
+  // direkt i mejlet.
   await notifyMaintenance({
+    number: result.request.number,
     category: result.request.categoryName,
     location: result.request.location,
+    description: result.request.description,
     name: result.request.name || "Anonym anmälare",
+    email: result.request.email,
   });
 
   // Numret gör det lätt att hänvisa till ärendet. Inloggade kan dessutom följa

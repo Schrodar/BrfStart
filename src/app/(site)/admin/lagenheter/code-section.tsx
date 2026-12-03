@@ -51,9 +51,9 @@ export async function CodeSection({
           <CodeLettersButton
             action={createCodesAction}
             fields={{ scope, onlyMissing: "0" }}
-            label="Nya koder för alla"
+            label="Nya koder för hushållskonton"
             variant="secondary"
-            confirmText={`Alla ${terms.units} här får nya koder, och de gamla slutar gälla direkt. Konton som redan finns fungerar som förut tills någon använder den nya koden.`}
+            confirmText={`Kontrollera mottagarna först. Berättigade hushåll får nya engångskoder som gäller i 14 dagar. Personliga konton, spärrade konton och äldre hushållsadmins hoppas över. Gamla koder ersätts; befintliga lösenord ändras först när en ny kod används.`}
             sender={sender}
             available={withCode > 0}
           />

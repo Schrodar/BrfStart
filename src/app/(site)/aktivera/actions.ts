@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getActivation, redeemAccessCode, redeemInvitation } from "@/lib/data";
-import { clientIp, isRateLimited, recordFailure } from "@/lib/rate-limit";
+import { reserveRateLimit, rateLimitMessage } from "@/lib/rate-limit";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 export interface ActivateState {
@@ -11,14 +11,14 @@ export interface ActivateState {
 }
 
 const baseSchema = z.object({
-  token: z.string().min(1),
-  fullName: z.string().trim().min(2, "Ange ditt namn."),
+  token: z.string().min(1).max(256),
+  fullName: z.string().trim().min(2, "Ange ditt namn.").max(150),
   apartment: z.string().trim().max(50),
 });
 
 const newPasswordSchema = z
   .object({
-    password: z.string().min(8, "Lösenordet måste vara minst 8 tecken."),
+    password: z.string().min(8, "Lösenordet måste vara minst 8 tecken.").max(128),
     confirm: z.string(),
   })
   .refine((v) => v.password === v.confirm, {
@@ -27,7 +27,7 @@ const newPasswordSchema = z
   });
 
 const existingPasswordSchema = z.object({
-  password: z.string().min(1, "Skriv lösenordet till ditt befintliga konto."),
+  password: z.string().min(1, "Skriv lösenordet till ditt befintliga konto.").max(1024),
 });
 
 const INVALID = "Länken är ogiltig eller har gått ut. Be om en ny inbjudan.";
@@ -51,6 +51,8 @@ export async function activateAction(
     return { error: base.error.issues[0]?.message ?? "Ogiltiga uppgifter." };
   }
 
+  const limit = await reserveRateLimit("activation-invitation");
+  if (!limit.allowed) return { error: rateLimitMessage(limit) };
   const activation = await getActivation(base.data.token);
   if (!activation) return { error: INVALID };
 
@@ -80,7 +82,7 @@ export async function activateAction(
   // personen logga in själv med lösenordet.
   if (error) redirect("/logga-in");
 
-  redirect(result.role === "admin" ? "/admin" : "/medlem");
+  redirect(result.role === "admin" ? "/tvafaktor" : "/medlem");
 }
 
 // ---------------------------------------------------------------------------
@@ -89,18 +91,14 @@ export async function activateAction(
 
 const codeSchema = z
   .object({
-    code: z.string().trim().min(1, "Skriv koden från brevet."),
-    password: z.string().min(8, "Lösenordet måste vara minst 8 tecken."),
+    code: z.string().trim().min(1, "Skriv koden från brevet.").max(64),
+    password: z.string().min(8, "Lösenordet måste vara minst 8 tecken.").max(128),
     confirm: z.string(),
   })
   .refine((v) => v.password === v.confirm, {
     message: "Lösenorden är inte likadana.",
     path: ["confirm"],
   });
-
-/** Högst tio felaktiga koder per IP och kvart – koden går inte att pröva fram. */
-const CODE_ATTEMPTS = 10;
-const CODE_WINDOW_MS = 15 * 60_000;
 
 /**
  * Skapar lägenhetens konto med koden, eller ger det en ny inloggning om det
@@ -119,15 +117,12 @@ export async function activateWithCodeAction(
     return { error: parsed.error.issues[0]?.message ?? "Kontrollera formuläret." };
   }
 
-  const key = `kod:${await clientIp()}`;
-  if (isRateLimited(key, CODE_ATTEMPTS, CODE_WINDOW_MS)) {
-    return { error: "För många försök. Vänta en kvart och försök igen." };
-  }
+  const limit = await reserveRateLimit("activation-code");
+  if (!limit.allowed) return { error: rateLimitMessage(limit) };
 
   const { code, password } = parsed.data;
   const result = await redeemAccessCode(code, password);
   if (!result.ok) {
-    if (result.wrongCode) recordFailure(key, CODE_WINDOW_MS);
     return { error: result.error };
   }
 

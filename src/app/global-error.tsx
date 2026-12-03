@@ -20,7 +20,11 @@ export default function GlobalError({
   const [reloading, setReloading] = useState(false);
 
   useEffect(() => {
-    if (isChunkLoadError(error) && reloadOnce()) setReloading(true);
+    // Omladdning är en webbläsarhändelse, inte härledd React-state.
+    const onReload = () => setReloading(true);
+    window.addEventListener("beforeunload", onReload);
+    if (isChunkLoadError(error)) reloadOnce();
+    return () => window.removeEventListener("beforeunload", onReload);
   }, [error]);
 
   return (

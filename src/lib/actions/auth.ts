@@ -7,6 +7,8 @@ import { getLoginEmailForApartment, getMemberByEmail } from "@/lib/data";
 import { getSiteSettings } from "@/lib/site-settings";
 import { safeNextPath } from "@/lib/utils";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { effectiveRole } from "@/lib/account-policy";
+import { reserveRateLimit, rateLimitMessage } from "@/lib/rate-limit";
 
 export interface AuthState {
   error?: string;
@@ -15,8 +17,8 @@ export interface AuthState {
 
 const loginSchema = (terms: Terms) =>
   z.object({
-    identifier: z.string().trim().min(1, `Ange ${terms.unitNumber} eller e-post.`),
-    password: z.string().min(1, "Ange ditt lösenord."),
+    identifier: z.string().trim().min(1, `Ange ${terms.unitNumber} eller e-post.`).max(254),
+    password: z.string().min(1, "Ange ditt lösenord.").max(1024),
   });
 
 /** Samma svar oavsett vad som var fel – annars går det att pröva fram vilka lägenheter som har konto. */
@@ -36,6 +38,8 @@ export async function loginAction(
   _prev: AuthState,
   formData: FormData,
 ): Promise<AuthState> {
+  const limit = await reserveRateLimit("login");
+  if (!limit.allowed) return { error: rateLimitMessage(limit) };
   const { terms } = await getSiteSettings();
   const WRONG_LOGIN = wrongLogin(terms);
   const parsed = loginSchema(terms).safeParse({
@@ -80,6 +84,6 @@ export async function loginAction(
 
   // Den som skickats hit från en skyddad sida ska tillbaka dit efter inloggningen.
   const next = safeNextPath(String(formData.get("next") ?? ""));
-  if (member.role === "admin") redirect(next ?? "/admin");
+  if (effectiveRole(member.email, member.role) === "admin") redirect("/tvafaktor");
   redirect(next ?? "/medlem");
 }

@@ -8,7 +8,7 @@ import {
 } from "@/lib/data";
 import type { ApartmentAccount } from "@/lib/data/access-codes";
 import { formatDate } from "@/lib/utils";
-import { unitName, type Terms } from "@/config/terms";
+import { unitName } from "@/config/terms";
 import { getSiteSettings } from "@/lib/site-settings";
 import { Card, CardBody, PageHeader } from "@/components/ui";
 import { FactsForm } from "@/components/apartment/facts-form";
@@ -28,14 +28,14 @@ interface Props {
   params: Promise<{ id: string }>;
 }
 
-function accountText(account: ApartmentAccount | null, terms: Terms): string {
+function accountText(account: ApartmentAccount | null): string {
   if (!account) return "Inte aktiverat ännu.";
   if (account.kind === "personal") {
-    return `Ett personligt konto från tiden med registrering. Det ersätts när ${terms.unitGenitive} kod används.`;
+    return "Ett personligt konto är kopplat till bostaden. JnM måste kontrollera övergången; en hushållskod ändrar inte det personliga kontot.";
   }
   const activated = `Aktiverat ${formatDate(account.activatedAt)}.`;
   return account.isAdmin
-    ? `${activated} Kontot har admin-rätt – någon ${terms.atUnit} sitter i styrelsen. Admin-rätten ändras under Konton.`
+    ? `${activated} Äldre hushållskonto med lagrad adminroll, men endast medlemsåtkomst. Ordna ett personligt konto med tvåfaktor och ta sedan bort den gamla rollen under Konton.`
     : activated;
 }
 
@@ -148,14 +148,15 @@ export default async function AdminApartmentEditPage({ params }: Props) {
                   : "Ingen kod ännu."}
               </dd>
               <dt className="text-muted">Konto</dt>
-              <dd>{accountText(account, terms)}</dd>
+              <dd>{accountText(account)}</dd>
             </dl>
           </div>
 
           <div className="space-y-2 border-t border-border pt-5">
             <p className="text-sm text-muted">
-              Tappad kod: {terms.unitDefinite} får en ny, och den gamla slutar
-              gälla. Kontot finns kvar tills någon använder den nya koden.
+              Kontrollera mottagarens identitet före ett nytt brev. Koden gäller
+              en gång i 14 dagar. Äldre hushållsadmin måste först övergå till
+              personligt konto; personliga konton återställs separat.
             </p>
             <CodeLettersButton
               action={newCodeAction}

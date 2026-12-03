@@ -41,7 +41,11 @@ export function BuildingManager({ buildings }: { buildings: BuildingWithCounts[]
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | undefined>();
 
-  useEffect(() => setOrder(buildings), [buildings]);
+  const [previousBuildings, setPreviousBuildings] = useState(buildings);
+  if (previousBuildings !== buildings) {
+    setPreviousBuildings(buildings);
+    setOrder(buildings);
+  }
 
   function persist(next: BuildingWithCounts[]) {
     setOrder(next);

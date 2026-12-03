@@ -387,6 +387,9 @@ export async function createCodesAction(
   }
 
   const letters = await createAccessCodes(ids);
+  if (letters.length === 0) {
+    return { error: "Inga hushållskonton kan få kod. Kontrollera personliga konton, spärrade konton och äldre adminroller före återställning." };
+  }
   revalidateBuildings(scope && scope !== UNASSIGNED ? scope : undefined);
   return { letters, origin: await siteOrigin() };
 }
@@ -399,7 +402,7 @@ export async function newCodeAction(
   await requireSupport();
   const id = aptId(fd);
   const letters = await createAccessCodes([id]);
-  if (letters.length === 0) return { error: await notFoundText() };
+  if (letters.length === 0) return { error: "Ingen kod skapades. Kontrollera lägenheten och kontot. Personliga konton och äldre hushållsadmins måste hanteras separat av JnM." };
   revalidate(id);
   return { letters, origin: await siteOrigin() };
 }

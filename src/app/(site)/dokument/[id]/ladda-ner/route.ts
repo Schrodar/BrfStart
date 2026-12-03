@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentUser, hasAdminMfa } from "@/lib/auth";
 import { getDocumentForDownload } from "@/lib/data";
 import { BUCKET_DOCUMENTS, getSignedUrl } from "@/lib/storage";
 import type { DocumentVisibility } from "@/lib/types";
@@ -35,7 +35,7 @@ async function mayDownload(visibility: DocumentVisibility): Promise<boolean> {
   const user = await getCurrentUser();
   if (user?.status !== "approved") return false;
   if (visibility === "member") return true;
-  if (visibility === "board") return user.role === "admin";
+  if (visibility === "board") return user.role === "admin" && await hasAdminMfa();
   return false;
 }
 

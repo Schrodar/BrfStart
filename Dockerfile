@@ -1,3 +1,4 @@
+# syntax=docker/dockerfile:1
 # =============================================================================
 # Docker-image för en förenings deploy (Coolify på egen VPS).
 # =============================================================================
@@ -8,10 +9,12 @@
 #
 # Varje förening byggs för sig: de publika sidorna förrenderas med föreningens
 # data redan vid bygget, och NEXT_PUBLIC_* bakas in i klientkoden. Bygget
-# behöver därför databasen och föreningens variabler. I Coolify: markera dem
-# som "Build Variable" (Available at Buildtime) så skickas de in som ARG.
+# behöver därför databasen och föreningens variabler. Publika variabler och
+# ASSOCIATION_SLUG skickas som byggargument. DATABASE_URL måste tillföras som
+# BuildKit-secret med id DATABASE_URL, aldrig som ARG. Med Docker CLI:
+# docker build --secret id=DATABASE_URL,env=DATABASE_URL ...
 
-FROM node:22-bookworm-slim AS base
+FROM node:22.23.5-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb AS base
 # Prisma läser OpenSSL-versionen från systemet för att välja rätt motor.
 RUN apt-get update \
   && apt-get install -y --no-install-recommends openssl ca-certificates \
@@ -28,7 +31,6 @@ RUN npm ci
 
 COPY . .
 
-ARG DATABASE_URL
 ARG ASSOCIATION_SLUG
 ARG NEXT_PUBLIC_SITE_URL
 ARG NEXT_PUBLIC_SUPABASE_URL
@@ -40,7 +42,7 @@ ENV NEXT_TELEMETRY_DISABLED=1
 # undan de sajter som redan kör. Räcker gott för det här projektet.
 ENV NODE_OPTIONS=--max-old-space-size=1536
 
-RUN npm run build
+RUN --mount=type=secret,id=DATABASE_URL,env=DATABASE_URL,required=true npm run build
 
 # --- Körning -----------------------------------------------------------------
 FROM base AS runner
@@ -56,6 +58,7 @@ RUN groupadd --system --gid 1001 nodejs \
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
 COPY --from=builder --chown=nextjs:nodejs /app/public ./public
+COPY --from=builder --chown=nextjs:nodejs /app/scripts/verify-runtime.mjs ./verify-runtime.mjs
 
 USER nextjs
 EXPOSE 3000

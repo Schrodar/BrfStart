@@ -18,6 +18,7 @@ import { AddressDetails, AssociationLogo } from "@/components/association";
 import type { AssociationProfile } from "@/lib/types";
 import type { SessionMember } from "@/lib/use-current-member";
 import { cn, shortNameOf } from "@/lib/utils";
+import { useHydrated } from "@/lib/use-hydrated";
 
 const PANEL_ID = "nav-drawer-panel";
 
@@ -50,8 +51,9 @@ export function NavDrawer({
   const pathname = usePathname();
   const settings = useSiteSettings();
   const navGroups = buildNavGroups(settings);
-  const [mounted, setMounted] = useState(false);
+  const mounted = useHydrated();
   const [open, setOpen] = useState(false);
+  const [previousPathname, setPreviousPathname] = useState(pathname);
   const [openGroups, setOpenGroups] = useState<Set<string>>(
     () => new Set(activeGroupIds(navGroups, pathname)),
   );
@@ -59,9 +61,10 @@ export function NavDrawer({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const wasOpen = useRef(false);
 
-  useEffect(() => {
-    setMounted(true);
-  }, []);
+  if (previousPathname !== pathname) {
+    setPreviousPathname(pathname);
+    setOpen(false);
+  }
 
   const close = () => setOpen(false);
 
@@ -84,11 +87,6 @@ export function NavDrawer({
       return next;
     });
   };
-
-  // Stäng vid sidbyte. Länkarna stänger även via onBeforeNavigate.
-  useEffect(() => {
-    setOpen(false);
-  }, [pathname]);
 
   // Escape, fokusfälla och scroll-lås när menyn är öppen.
   useEffect(() => {

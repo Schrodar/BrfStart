@@ -39,7 +39,11 @@ export function CategoryManager({ categories }: { categories: Row[] }) {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | undefined>();
 
-  useEffect(() => setOrder(categories), [categories]);
+  const [previousCategories, setPreviousCategories] = useState(categories);
+  if (previousCategories !== categories) {
+    setPreviousCategories(categories);
+    setOrder(categories);
+  }
 
   function persist(next: Row[]) {
     setOrder(next);

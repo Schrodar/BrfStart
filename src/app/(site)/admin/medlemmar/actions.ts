@@ -2,11 +2,10 @@
 
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/auth";
-import { grantApartmentAdmin, revokeAdmin } from "@/lib/data";
+import { revokeAdmin } from "@/lib/data";
 
 /*
- * Konton – styrelsens admins och JnM i ett supportläge. En ledamot använder
- * sin lägenhets konto, som får admin-rätt här. I supportläget hamnar
+ * Konton – styrelsens personliga admins och JnM i ett supportläge. I supportläget hamnar
  * skrivningarna i supportloggen. Koderna skapas bara av JnM, med newCodeAction
  * under Hus och lägenheter.
  */
@@ -15,13 +14,6 @@ function revalidate() {
   revalidatePath("/admin/medlemmar");
   revalidatePath("/admin/lagenheter", "layout");
   revalidatePath("/admin");
-}
-
-/** Lägenhetens konto får admin-rätt – någon i lägenheten sitter i styrelsen. */
-export async function grantAdminAction(formData: FormData): Promise<void> {
-  await requireAdmin();
-  await grantApartmentAdmin(String(formData.get("apartmentId") ?? ""));
-  revalidate();
 }
 
 /**

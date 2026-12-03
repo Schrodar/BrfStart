@@ -255,22 +255,21 @@ function Letter({
         </p>
       </div>
 
-      <h3 className="font-semibold">Spara brevet – koden är {terms.unitGenitive} nyckel</h3>
+      <h3 className="font-semibold">Engångskod – förvara brevet säkert tills ni har aktiverat</h3>
       <ul className="mt-2 list-disc space-y-1.5 pl-5">
         <li>
-          Glömt lösenordet? Använd koden igen och välj ett nytt. Det gamla
-          slutar då att fungera.
+          Koden gäller en gång, senast {new Date(letter.expiresAt).toLocaleDateString("sv-SE")}. Den kan inte användas igen efter aktivering.
         </li>
         <li>Ge inte koden till någon utanför hushållet.</li>
         <li>
-          Tappat brevet? Kontakta styrelsen
+          Tappat brevet eller glömt lösenordet? Kontakta styrelsen
           {sender.contactEmail ? (
             <>
               {" "}
               på <strong>{sender.contactEmail}</strong>
             </>
           ) : null}
-          , så får {terms.unitDefinite} en ny kod i ett nytt brev.
+          . Efter kontroll av mottagaren utfärdar JnM ett nytt brev. Styrelseadmin använder personlig e-post och tvåfaktor och återställs separat.
         </li>
         <li>
           Säljer ni {terms.unitDefinite} får köparen en ny kod, och den här slutar gälla.

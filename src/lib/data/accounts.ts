@@ -7,12 +7,9 @@ import { findAuthUserId } from "./auth-users";
  * =============================================================================
  * KONTON – styrelsens admins och lägenheternas konton (supportläget)
  * =============================================================================
- * En ledamot använder sin lägenhets konto. JnM ger kontot admin-rätt och tar
- * bort den när ledamoten lämnar styrelsen. Säljs lägenheten raderas kontot, och
- * admin-rätten med det (deleteApartmentAccount).
- *
- * Personliga admin-konton med e-post finns kvar som undantag: en ledamot som
- * inte bor i föreningen bjuds in från JnM-panelen eller med admin:invite.
+ * Styrelseadmins har personliga konton med e-post och obligatorisk MFA.
+ * Äldre hushållskonton visas så att support kan genomföra övergången utan
+ * automatisk dataändring. Deras lagrade adminroll ger inte adminåtkomst.
  */
 
 export interface AdminAccount {
@@ -96,7 +93,7 @@ export interface ApartmentHit {
   standardNumber: string;
   buildingName: string;
   buildingAddress: string;
-  /** Lägenheten har en kod – som kanske redan har använts. */
+  /** Lägenheten har en ännu inte förbrukad kod (kan ha hunnit löpa ut). */
   hasCode: boolean;
   codeCreatedAt: string | null;
   state: ApartmentAccountState;
@@ -171,24 +168,6 @@ export async function searchApartments(query: string): Promise<ApartmentHit[]> {
       activatedAt: owner?.createdAt.toISOString() ?? null,
     };
   });
-}
-
-/**
- * Ger lägenhetens konto admin-rätt. Bara lägenhetens eget konto: ett gammalt
- * personligt konto från tiden med registrering kan inte bli admin den här
- * vägen – lägenheten behöver då använda en kod först. Returnerar false om
- * lägenheten saknar ett sådant konto.
- */
-export async function grantApartmentAdmin(apartmentId: string): Promise<boolean> {
-  const { db } = await getTenantDb();
-  const apartment = await db.apartment.findFirst({
-    where: { id: apartmentId },
-    select: { owner: { select: { id: true, email: true } } },
-  });
-  const owner = apartment?.owner;
-  if (!owner || !isApartmentAccountEmail(owner.email)) return false;
-  await db.member.updateMany({ where: { id: owner.id }, data: { role: "admin" } });
-  return true;
 }
 
 /**

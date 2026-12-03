@@ -16,7 +16,6 @@ import { getSiteSettings } from "@/lib/site-settings";
 import {
   Badge,
   Button,
-  buttonClasses,
   Card,
   CardBody,
   EmptyState,
@@ -26,7 +25,7 @@ import {
 } from "@/components/ui";
 import { newCodeAction } from "../lagenheter/actions";
 import { CodeLettersButton, type LetterSender } from "../lagenheter/code-letters";
-import { grantAdminAction, revokeAdminAction } from "./actions";
+import { revokeAdminAction } from "./actions";
 import { ConfirmSubmit } from "./confirm-submit";
 
 interface Props {
@@ -38,9 +37,9 @@ const REMOVE_CLASSES =
 
 /**
  * Konton – för styrelsens admins och för JnM i supportläget. Överst styrelsens
- * admins. Under dem en sökning på lägenhetsnummer i alla hus, där lägenhetens
- * konto får admin-rätt när någon där sitter i styrelsen. En lista med alla
- * lägenheter skulle bli för lång att välja i.
+ * personliga admins. Under dem en sökning på lägenhetsnummer för support.
+ * Äldre hushållskonton med lagrad adminroll visas för kontrollerad övergång;
+ * rollen ger inte längre adminåtkomst.
  *
  * Koderna och lägenhetsregistret sköts bara av JnM: i supportläget har varje
  * träff också Skapa kod / Ny kod och en länk till lägenhetens sida.
@@ -69,8 +68,8 @@ export default async function AccountsPage({ searchParams }: Props) {
         title="Konton"
         description={
           support
-            ? `Styrelsens admins och ${terms.unitsDefinite}s koder. En ledamot använder sin ${terms.unit}s konto, som får admin-rätt här.`
-            : `Styrelsens admins. En ledamot använder sin ${terms.unit}s konto, som får admin-rätt här. Koder och nya brev sköts av JnM.`
+            ? `Styrelsens personliga konton med tvåfaktor och ${terms.unitsDefinite}s engångskoder. Verifiera mottagaren innan en återställning eller ett nytt brev utfärdas.`
+            : "Styrelsens admins använder personliga konton med tvåfaktor. Kontakta JnM för inbjudan eller återställning efter identitetskontroll. Hushållskonton får inte adminbehörighet."
         }
       />
 
@@ -81,7 +80,7 @@ export default async function AccountsPage({ searchParams }: Props) {
         {admins.length === 0 ? (
           <EmptyState
             title="Inga admins ännu"
-            description={`Sök fram ledamotens ${terms.unit} nedan och ge ${terms.unitGenitive} konto admin-rätt.`}
+            description="Kontakta JnM för en personlig inbjudan. Den nya administratören registrerar tvåfaktor före åtkomst."
           />
         ) : (
           <AdminTable admins={admins} currentUserId={user.id} terms={terms} />
@@ -93,8 +92,8 @@ export default async function AccountsPage({ searchParams }: Props) {
           <h2 className="text-lg font-semibold">Sök {terms.unit}</h2>
           <p className="mt-1 max-w-2xl text-sm text-muted">
             {support
-              ? `Ge en ${terms.unit} en ny kod, eller ge ${terms.unitGenitive} konto admin-rätt när någon där sitter i styrelsen.`
-              : `Ge ${terms.unitGenitive} konto admin-rätt när någon där sitter i styrelsen.`}{" "}
+              ? `Utfärda ett nytt engångsbrev efter kontroll av mottagaren. Flytta först äldre hushållsadmins till personliga konton.`
+              : `Kontrollera ${terms.unitGenitive} konto. Personlig adminbehörighet ordnas via JnM.`}{" "}
             Sökningen gäller alla {terms.groups} och tar också{" "}
             {terms.officialNumberDefinite}.
           </p>
@@ -178,7 +177,9 @@ function AdminTable({
                 {admin.kind === "apartment" ? `${terms.UnitGenitive} konto` : "Personligt konto"}
               </td>
               <td className="px-4 py-3">
-                {!admin.hasLogin ? (
+                {admin.kind === "apartment" ? (
+                  <Badge tone="warning">Endast medlemsåtkomst – byt till personligt konto</Badge>
+                ) : !admin.hasLogin ? (
                   <Badge tone="warning">Saknar inloggning</Badge>
                 ) : !admin.approved ? (
                   <Badge tone="warning">Inte godkänd</Badge>
@@ -213,22 +214,20 @@ function AdminTable({
   );
 }
 
-function stateText(hit: ApartmentHit, support: boolean, terms: Terms): string {
+function stateText(hit: ApartmentHit, support: boolean): string {
   switch (hit.state) {
     case "ingen-kod":
       return support
         ? "Ingen kod ännu. Kontot skapas när koden används."
         : "Ingen kod ännu. JnM skapar koden, och kontot skapas när den används.";
     case "kod-skapad":
-      return `Kod skapad ${formatDate(hit.codeCreatedAt!)}. Ingen har använt den ännu – kontot kan bli admin först när det finns.`;
+      return `Engångskod skapad ${formatDate(hit.codeCreatedAt!)}. Gäller i 14 dagar och skapar bara ett medlemskonto.`;
     case "aktiverat":
       return `Kontot aktiverades ${formatDate(hit.activatedAt!)}.`;
     case "admin":
-      return `Kontot aktiverades ${formatDate(hit.activatedAt!)} och har admin-rätt.`;
+      return `Äldre hushållskonto med lagrad adminroll, men endast medlemsåtkomst. JnM behöver bjuda in ledamoten personligen och sedan ta bort den gamla adminrollen.`;
     case "personligt":
-      return support
-        ? `Ett gammalt personligt konto från tiden med registrering. Det kan inte bli admin – ${terms.unitDefinite} behöver använda en kod först.`
-        : `Ett gammalt personligt konto från tiden med registrering. Det kan inte bli admin – ${terms.unitDefinite} behöver en kod från JnM först.`;
+      return "Ett personligt konto är kopplat till bostaden. JnM måste kontrollera en eventuell övergång; hushållskoden ändrar inte personliga konton.";
   }
 }
 
@@ -262,7 +261,7 @@ function HitCard({
               {terms.Unit} {formatApartmentNumber(kind, hit.number, hit.standardNumber)}
               {hit.state === "admin" ? (
                 <Badge tone="brand" className="ml-2">
-                  Admin
+                  Äldre adminroll
                 </Badge>
               ) : null}
             </p>
@@ -279,17 +278,8 @@ function HitCard({
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="max-w-xl text-sm">{stateText(hit, support, terms)}</p>
-          {hit.state === "aktiverat" ? (
-            <ConfirmSubmit
-              action={grantAdminAction}
-              fields={{ apartmentId: hit.id }}
-              question={`Vill du ge ${unitName(terms, hit.number)} admin-rätt?\n\nAlla som loggar in med ${terms.unitGenitive} konto kommer åt adminpanelen.`}
-              className={buttonClasses("secondary", "sm")}
-            >
-              Gör till admin
-            </ConfirmSubmit>
-          ) : hit.state === "admin" && hit.memberId && !ownAccount ? (
+          <p className="max-w-xl text-sm">{stateText(hit, support)}</p>
+          {hit.state === "admin" && hit.memberId && !ownAccount ? (
             <ConfirmSubmit
               action={revokeAdminAction}
               fields={{ memberId: hit.memberId }}
@@ -303,7 +293,7 @@ function HitCard({
           ) : null}
         </div>
 
-        {support ? (
+        {support && hit.state !== "admin" && hit.state !== "personligt" ? (
           <div className="border-t border-border pt-4">
             <CodeLettersButton
               action={newCodeAction}

@@ -22,16 +22,18 @@ import {
 } from "@/lib/data/support";
 import { markSupportRequest } from "@/lib/support-log";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { effectiveRole } from "@/lib/account-policy";
 
 /** Inloggad användare (Supabase-session + Member-profil). Null om utloggad. */
 export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   const supabase = await createSupabaseServerClient();
   const {
     data: { user },
+    error,
   } = await supabase.auth.getUser();
 
   const email = user?.email;
-  if (!email) return null;
+  if (error || !email) return null;
 
   const member = await getMemberByEmail(email);
   if (!member) return null;
@@ -41,7 +43,9 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
     email: member.email,
     fullName: member.fullName,
     apartment: member.apartment,
-    role: member.role,
+    // Äldre hushållskonton kan fortfarande ha admin i databasen. Inga data
+    // skrivs om här, men deras effektiva behörighet är alltid medlem.
+    role: effectiveRole(member.email, member.role),
     status: member.status,
     canManageListing: member.canManageListing,
     apartmentNumber: await getOwnedApartmentNumber(member.id),
@@ -54,6 +58,21 @@ export async function requireUser(): Promise<CurrentUser> {
   if (!user) redirect("/logga-in");
   return user;
 }
+
+/** getCurrentUser/getUser verifierar identiteten. listFactors hämtar dessutom
+ * faktorerna från Auth-servern: SDK:ns nextLevel kan ärvas från en gammal JWT
+ * och är därför inte i sig bevis på att en verifierad faktor finns kvar. */
+export const hasAdminMfa = cache(async (): Promise<boolean> => {
+  const user = await getCurrentUser();
+  if (user?.role !== "admin" || user.status !== "approved") return false;
+  const supabase = await createSupabaseServerClient();
+  const [{ data, error }, factors] = await Promise.all([
+    supabase.auth.mfa.getAuthenticatorAssuranceLevel(),
+    supabase.auth.mfa.listFactors(),
+  ]);
+  return !error && data?.currentLevel === "aal2" && data.nextLevel === "aal2"
+    && !factors.error && Boolean(factors.data?.all.some((factor) => factor.status === "verified"));
+});
 
 /**
  * Plattformsadmins pågående supportsession, om någon. Cachad per request, men
@@ -93,7 +112,10 @@ function supportUser(session: ActiveSupportSession): CurrentUser {
  */
 export async function requireAdmin(): Promise<CurrentUser> {
   const user = await getCurrentUser();
-  if (user?.role === "admin" && user.status === "approved") return user;
+  if (user?.role === "admin" && user.status === "approved") {
+    if (!(await hasAdminMfa())) redirect("/tvafaktor");
+    return user;
+  }
 
   const support = await getSupportSession();
   if (support) {

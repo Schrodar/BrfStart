@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useActionState, useRef, useState } from "react";
 import { createDocumentAction } from "./actions";
 import { documentPlacements } from "@/lib/document-pages";
 import type { FormState } from "@/lib/form";
@@ -32,11 +32,6 @@ export function DocumentForm({
 }: {
   categories: { value: string; label: string }[];
 }) {
-  const [state, action] = useActionState<FormState, FormData>(
-    createDocumentAction,
-    {},
-  );
-
   const titleRef = useRef<HTMLInputElement>(null);
   const categoryRef = useRef<HTMLSelectElement>(null);
   const titleTouched = useRef(false);
@@ -44,16 +39,17 @@ export function DocumentForm({
   const [category, setCategory] = useState<DocumentCategory | "">("");
   const [visibility, setVisibility] = useState<DocumentVisibility>("public");
 
-  // Nytt actionsvar = formuläret har skickats. Vid lyckad uppladdning tömmer
-  // React fälten, så "har rört fältet" måste nollställas i samma veva.
-  useEffect(() => {
-    if (state.success) {
+  const [state, action] = useActionState<FormState, FormData>(async (previous, data) => {
+    const result = await createDocumentAction(previous, data);
+    // Återställ den lokala presentationen samtidigt som lyckad inskickning.
+    if (result.success) {
       titleTouched.current = false;
       categoryTouched.current = false;
       setCategory("");
       setVisibility("public");
     }
-  }, [state]);
+    return result;
+  }, {});
 
   function onFileChange(file: File | undefined) {
     if (!file) return;

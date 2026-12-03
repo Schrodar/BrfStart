@@ -12,7 +12,8 @@
  *   1. Logotypfilerna i public/images/.
  *   2. Bakgrunden i heron (film eller bild).
  *   3. Interna nyckelrutter.
- *   4. Sajtens adress (för absoluta länkar i metadata och mejl).
+ *   4. Sajtens adress (för absoluta länkar i metadata och mejl), från
+ *      NEXT_PUBLIC_SITE_URL.
  *
  *   import { siteConfig } from "@/config/siteConfig";
  *
@@ -67,8 +68,11 @@ export const siteConfig = {
   },
 
   seo: {
-    /** Sajtens adress – bas för absoluta länkar i metadata och mejl. */
-    siteUrl: "https://www.exempelgarden.se",
+    /**
+     * Sajtens adress – bas för absoluta länkar i metadata och mejl. Sätts per
+     * deploy i NEXT_PUBLIC_SITE_URL, som läses vid bygget.
+     */
+    siteUrl: process.env.NEXT_PUBLIC_SITE_URL || "https://www.exempelgarden.se",
   },
 } as const;
 

@@ -5,6 +5,7 @@ import { requireApprovedMember } from "@/lib/auth";
 import {
   addPhoto,
   getOwnedApartment,
+  getApartmentPhotoUploadPrefix,
   removePhoto,
   setFloorPlan,
   updateApartmentFacts,
@@ -110,9 +111,16 @@ export async function uploadPhotoAction(
   const file = fd.get("file") as File | null;
   const err = validateFile(file, IMAGE_TYPES);
   if (err) return { error: err };
-  const up = await uploadFile(BUCKET_PHOTOS, apartment.id, file!);
+  const prefix = await getApartmentPhotoUploadPrefix(apartment.id);
+  if (!prefix) return { error: NO_APARTMENT };
+  const up = await uploadFile(BUCKET_PHOTOS, prefix, file!);
   if (!up.ok) return { error: up.error };
-  await addPhoto(apartment.id, up.path);
+  try {
+    await addPhoto(apartment.id, up.path);
+  } catch {
+    await removeFile(BUCKET_PHOTOS, up.path);
+    return { error: "Bilden kunde inte sparas. Försök igen." };
+  }
   revalidate();
   return { success: "Bilden är uppladdad." };
 }

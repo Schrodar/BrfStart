@@ -28,7 +28,7 @@ function propertyNav(
 /**
  * Menyn. Registret och koderna sköts av plattformsägaren (JnM) i ett
  * supportläge – styrelsen ser varken fliken eller sidorna, som själva kräver
- * requireSupport(). Konton, där lägenheternas konton får admin-rätt, ser både
+ * requireSupport(). Konton, där personliga admins och äldre hushållsroller visas, ser både
  * styrelsen och JnM. Funktioner som är avstängda för föreningen har ingen flik.
  */
 function adminNav(support: boolean, settings: SiteSettings): SubNavItem[] {

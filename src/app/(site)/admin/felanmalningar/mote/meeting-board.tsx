@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useRef, useState } from "react";
+import { useHydrated } from "@/lib/use-hydrated";
 import type { FormState } from "@/lib/form";
 import type { MaintenanceCategory, MaintenanceRequest } from "@/lib/types";
 import {
@@ -99,19 +100,20 @@ export function MeetingBoard({
   requests: MaintenanceRequest[];
   categories: MaintenanceCategory[];
 }) {
+  const hydrated = useHydrated();
+  return hydrated ? <MeetingBoardContent requests={requests} categories={categories} /> : null;
+}
+
+function MeetingBoardContent({ requests, categories }: {
+  requests: MaintenanceRequest[];
+  categories: MaintenanceCategory[];
+}) {
   // Månaden sätts först i webbläsaren – servern vet inte vilken dag det är
   // hos den som tittar, och olika värden skulle ge fel vid hydrering.
   // `month` är alltid giltig; `draft` är det som står i fältet just nu. Skrivs
   // något felaktigt ligger listan kvar på den senaste giltiga månaden.
-  const [month, setMonth] = useState("");
-  const [draft, setDraft] = useState("");
-  useEffect(() => {
-    const now = currentMonth();
-    setMonth(now);
-    setDraft(now);
-  }, []);
-
-  if (!month) return null;
+  const [month, setMonth] = useState(currentMonth);
+  const [draft, setDraft] = useState(month);
 
   const invalid = draft !== "" && parseMonth(draft) === null;
 

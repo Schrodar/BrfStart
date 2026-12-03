@@ -28,7 +28,7 @@ export function LoginForm({ next }: { next: string | null }) {
       {next ? <input type="hidden" name="next" value={next} /> : null}
 
       <Field
-        label={terms.UnitNumber}
+        label={`${terms.UnitNumber} eller personlig e-post`}
         htmlFor="identifier"
         required
         hint={terms.loginHint}
@@ -64,7 +64,8 @@ export function LoginForm({ next }: { next: string | null }) {
             Aktivera med koden i brevet
           </Link>
         </p>
-        <p>Glömt lösenordet? Använd koden igen och välj ett nytt.</p>
+        <p>Glömt lösenordet? Kontakta styrelsen. JnM kontrollerar mottagaren och utfärdar ett nytt engångsbrev för hushållet eller en personlig återställningslänk för styrelseadmin.</p>
+        <p>Styrelseadmin loggar in med personlig e-post och tvåfaktor. Hushållets konto öppnar bara Mina sidor.</p>
       </div>
     </form>
   );

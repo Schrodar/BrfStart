@@ -8,6 +8,7 @@ import {
   endApartmentOwnership,
   endListing,
   getApartmentAccount,
+  getApartmentPhotoUploadPrefix,
   publishListing,
   removePhoto,
   setMemberCanManageListing,
@@ -111,9 +112,16 @@ export async function uploadPhotoAction(
   const file = fd.get("file") as File | null;
   const err = validateFile(file, IMAGE_TYPES);
   if (err) return { error: err };
-  const up = await uploadFile(BUCKET_PHOTOS, id, file!);
+  const prefix = await getApartmentPhotoUploadPrefix(id);
+  if (!prefix) return { error: "Lägenheten finns inte i föreningen." };
+  const up = await uploadFile(BUCKET_PHOTOS, prefix, file!);
   if (!up.ok) return { error: up.error };
-  await addPhoto(id, up.path);
+  try {
+    await addPhoto(id, up.path);
+  } catch {
+    await removeFile(BUCKET_PHOTOS, up.path);
+    return { error: "Fotot kunde inte sparas. Försök igen." };
+  }
   revalidate(id);
   return { success: "Foto uppladdat." };
 }
@@ -122,7 +130,7 @@ export async function removePhotoAction(fd: FormData): Promise<void> {
   await requireAdmin();
   await assertFeature("listings");
   const id = aptId(fd);
-  const path = await removePhoto(String(fd.get("photoId") ?? ""));
+  const path = await removePhoto(String(fd.get("photoId") ?? ""), id);
   if (path) await removeFile(BUCKET_PHOTOS, path);
   revalidate(id);
 }

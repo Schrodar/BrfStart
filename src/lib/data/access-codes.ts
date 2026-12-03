@@ -7,16 +7,18 @@ import { unitName } from "@/config/terms";
 import { getSiteSettings } from "@/lib/site-settings";
 import { releaseApartment } from "./apartments";
 import { findAuthUserId } from "./auth-users";
+import { ACCESS_CODE_VALID_DAYS, APARTMENT_ACCOUNT_DOMAIN, isApartmentAccountEmail } from "@/lib/account-policy";
+export { APARTMENT_ACCOUNT_DOMAIN, isApartmentAccountEmail } from "@/lib/account-policy";
 
 /**
  * =============================================================================
  * LÄGENHETENS KOD OCH KONTO
  * =============================================================================
  * Varje lägenhet har ETT konto, utan namn och utan e-post. Kontot skapas med
- * koden i brevet som delas ut till brevlådan, på /aktivera. Samma kod igen ger
- * kontot en ny inloggning: Supabase-kontot raderas och skapas på nytt, så att
- * varje enhet som var inloggad blir utloggad. Member-raden ligger kvar, med
- * felanmälningar och annonsrätt.
+ * en tidsbegränsad engångskod i ett brev. Återställning kräver att support
+ * kontrollerar mottagaren och utfärdar ett nytt brev. Hushållskoden får aldrig
+ * återställa ett konto med lagrad adminroll. Personliga admins återställs
+ * genom en personlig inbjudan och behåller sitt MFA-skydd.
  *
  * Koden sparas bara som sha256, precis som inbjudningslänkarna. Den finns i
  * klartext en enda gång – i breven när den skapas.
@@ -32,16 +34,8 @@ const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 const CODE_LENGTH = 12;
 const GROUP_SIZE = 4;
 
-/** .invalid kan aldrig ta emot mejl (RFC 2606) – adressen är bara en inloggningsnyckel. */
-export const APARTMENT_ACCOUNT_DOMAIN = "konto.invalid";
-
 export function apartmentAccountEmail(apartmentId: string): string {
   return `lgh-${apartmentId}@${APARTMENT_ACCOUNT_DOMAIN}`;
-}
-
-/** Lägenhetens eget konto (inte ett personligt konto med riktig e-post). */
-export function isApartmentAccountEmail(email: string): boolean {
-  return email.toLowerCase().endsWith(`@${APARTMENT_ACCOUNT_DOMAIN}`);
 }
 
 const digest = (value: string) =>
@@ -73,15 +67,20 @@ type TenantDb = Awaited<ReturnType<typeof getTenantDb>>["db"];
  * slutar gälla direkt. Två lika koder i samma förening är i praktiken omöjligt,
  * men det unika indexet stoppar det ändå – då dras en ny.
  */
-async function storeNewCode(db: TenantDb, apartmentId: string): Promise<string> {
+async function storeNewCode(db: TenantDb, apartmentId: string): Promise<{ code: string; expiresAt: string }> {
   for (let attempt = 0; ; attempt++) {
     const code = generateCode();
     try {
-      await db.apartment.updateMany({
+      const createdAt = new Date();
+      const stored = await db.apartment.updateMany({
         where: { id: apartmentId },
-        data: { accessCodeHash: digest(code), accessCodeCreatedAt: new Date() },
+        data: { accessCodeHash: digest(code), accessCodeCreatedAt: createdAt },
       });
-      return code;
+      if (stored.count !== 1) throw new Error("Lägenheten kunde inte få en ny kod.");
+      return {
+        code,
+        expiresAt: new Date(createdAt.getTime() + ACCESS_CODE_VALID_DAYS * 86_400_000).toISOString(),
+      };
     } catch (error) {
       const clash =
         error instanceof Prisma.PrismaClientKnownRequestError &&
@@ -101,6 +100,8 @@ export interface AccessLetter {
   buildingAddress: string;
   /** Koden i klartext, formaterad. Finns bara i det här svaret – sparas aldrig. */
   code: string;
+  /** Sista giltighetstid för den engångskod som står i just detta brev. */
+  expiresAt: string;
 }
 
 /**
@@ -114,7 +115,13 @@ export async function createAccessCodes(
   if (apartmentIds.length === 0) return [];
   const { db } = await getTenantDb();
   const apartments = await db.apartment.findMany({
-    where: { id: { in: apartmentIds } },
+    where: {
+      id: { in: apartmentIds },
+      OR: [
+        { owner: null },
+        { owner: { role: "member", status: "approved", email: { endsWith: `@${APARTMENT_ACCOUNT_DOMAIN}`, mode: "insensitive" } } },
+      ],
+    },
     select: {
       id: true,
       number: true,
@@ -127,7 +134,7 @@ export async function createAccessCodes(
 
   const letters: AccessLetter[] = [];
   for (const a of apartments) {
-    const code = await storeNewCode(db, a.id);
+    const { code, expiresAt } = await storeNewCode(db, a.id);
     letters.push({
       apartmentId: a.id,
       number: a.number,
@@ -136,6 +143,7 @@ export async function createAccessCodes(
       buildingName: a.building?.name ?? "",
       buildingAddress: a.building?.address ?? "",
       code: formatAccessCode(code),
+      expiresAt,
     });
   }
   return letters;
@@ -146,8 +154,9 @@ export type RedeemCodeResult =
   | { ok: false; error: string; wrongCode: boolean };
 
 const WRONG_CODE =
-  "Koden stämmer inte. Kontrollera att du har skrivit av den rätt.";
-const FAILED = "Kontot kunde inte skapas just nu. Försök igen om en stund.";
+  "Koden är ogiltig, använd eller äldre än 14 dagar. Be styrelsen kontakta JnM om ett nytt brev.";
+const FAILED = "Aktiveringen kunde inte slutföras. Koden är förbrukad av säkerhetsskäl. Kontakta styrelsen så att JnM kan kontrollera kontot och utfärda ett nytt brev.";
+const ADMIN_RECOVERY = "Kontot måste återställas av JnM efter identitetskontroll. Styrelseadmin använder ett personligt konto med tvåfaktor, inte hushållets kod.";
 
 /**
  * Löser in lägenhetens kod: skapar lägenhetens konto, eller ger det en ny
@@ -163,71 +172,97 @@ export async function redeemAccessCode(
   }
 
   const { db, associationId } = await getTenantDb();
+  const now = new Date();
+  const validCode = {
+    accessCodeHash: digest(normalized),
+    accessCodeCreatedAt: {
+      gt: new Date(now.getTime() - ACCESS_CODE_VALID_DAYS * 86_400_000),
+      lte: now,
+    },
+  };
   const apartment = await db.apartment.findFirst({
-    where: { accessCodeHash: digest(normalized) },
+    where: validCode,
     select: {
       id: true,
       number: true,
-      owner: { select: { id: true, role: true } },
+      owner: { select: { id: true, role: true, email: true } },
     },
   });
   if (!apartment) return { ok: false, error: WRONG_CODE, wrongCode: true };
 
   const email = apartmentAccountEmail(apartment.id);
-  const admin = createSupabaseAdminClient();
-
-  // Den gamla inloggningen raderas. Ett raderat konto kan inte förnya sina
-  // sessioner, så varje enhet som var inloggad loggas ut.
-  const oldAuthId = await findAuthUserId(email);
-  if (oldAuthId) {
-    const { error } = await admin.auth.admin.deleteUser(oldAuthId);
-    if (error) return { ok: false, error: FAILED, wrongCode: false };
-  }
-  const { error } = await admin.auth.admin.createUser({
-    email,
-    password,
-    email_confirm: true,
-  });
-  if (error) return { ok: false, error: FAILED, wrongCode: false };
-
-  // Lägenhetens Member-rad. Finns den redan ligger den kvar, med felanmälningar,
-  // annonsrätt och roll – en ledamots lägenhetskonto behåller alltså sin
-  // admin-rätt när koden används igen, till exempel vid ett glömt lösenord.
   let member = await db.member.findFirst({
     where: { email: { equals: email, mode: "insensitive" } },
-    select: { id: true },
+    select: { id: true, role: true, status: true },
   });
-  if (!member) {
-    const { terms } = await getSiteSettings();
-    member = await db.member.create({
-      data: {
-        associationId,
-        email,
-        // "Lägenhet 23" / "Fastighet 23" – efter föreningens typ.
-        fullName: unitName(terms, apartment.number),
-        apartment: apartment.number,
-        role: "member",
-        status: "approved",
+  if (apartment.owner?.role === "admin" || member?.role === "admin") {
+    return { ok: false, error: ADMIN_RECOVERY, wrongCode: false };
+  }
+  if (apartment.owner && apartment.owner.id !== member?.id) {
+    return { ok: false, error: "Lägenheten har redan ett annat konto. Kontakta JnM för kontrollerad övergång; personliga konton ändras inte med en hushållskod.", wrongCode: false };
+  }
+  if (member && member.status !== "approved") {
+    return { ok: false, error: "Kontot är spärrat. Kontakta styrelsen.", wrongCode: false };
+  }
+
+  // Compare-and-swap: bara en request kan förbruka exakt denna, ännu giltiga
+  // kod. Ett samtidigt byte av kod, ägarbyte eller förbrukning ger count=0.
+  // Återställ aldrig hash efter ett Auth-fel: utfallet kan vara okänt (timeout).
+  const claimed = await db.apartment.updateMany({
+    where: {
+      id: apartment.id,
+      ...validCode,
+      accessCodeCreatedAt: {
+        gt: new Date(Date.now() - ACCESS_CODE_VALID_DAYS * 86_400_000),
+        lte: new Date(),
       },
-      select: { id: true },
-    });
-  }
+      ownerMemberId: apartment.owner?.id ?? null,
+      OR: [{ owner: null }, { owner: { role: { not: "admin" } } }],
+    },
+    data: { accessCodeHash: null, accessCodeCreatedAt: null },
+  });
+  if (claimed.count !== 1) return { ok: false, error: WRONG_CODE, wrongCode: true };
 
-  const owner = apartment.owner;
-  if (owner?.id !== member.id) {
-    // Övergången från registreringen: lägenheten ägdes av ett personligt
-    // boendekonto, som lägenhetens konto nu ersätter. Styrelsens personliga
-    // konton tas aldrig bort här – de kopplas bara bort från lägenheten.
-    if (owner && owner.role !== "admin") {
-      await db.member.deleteMany({ where: { id: owner.id } });
+  try {
+    const admin = createSupabaseAdminClient();
+    const oldAuthId = await findAuthUserId(email);
+    // Uppdatera i stället för att radera en fungerande identitet innan nästa
+    // nätverksanrop. Vid fel lämnas medlemsdata och befintligt konto kvar.
+    // Supabase Auths admin-lösenordsbyte återkallar sessionerna; redan utfärdade
+    // JWT kan leva till exp. MFA-faktorer och identitet raderas inte.
+    const { error } = oldAuthId
+      ? await admin.auth.admin.updateUserById(oldAuthId, { password })
+      : await admin.auth.admin.createUser({ email, password, email_confirm: true });
+    if (error) return { ok: false, error: FAILED, wrongCode: false };
+
+    if (!member) {
+      const { terms } = await getSiteSettings();
+      member = await db.member.create({
+        data: {
+          associationId,
+          email,
+          fullName: unitName(terms, apartment.number),
+          apartment: apartment.number,
+          role: "member",
+          status: "approved",
+        },
+        select: { id: true, role: true, status: true },
+      });
     }
-    await db.apartment.updateMany({
-      where: { id: apartment.id },
-      data: { ownerMemberId: member.id },
-    });
-  }
 
-  return { ok: true, email };
+    if (!apartment.owner) {
+      const linked = await db.apartment.updateMany({
+        where: { id: apartment.id, ownerMemberId: null },
+        data: { ownerMemberId: member.id },
+      });
+      if (linked.count !== 1) return { ok: false, error: FAILED, wrongCode: false };
+    }
+
+    return { ok: true, email };
+  } catch {
+    // Inga hemligheter eller detaljer från Auth/databasen får lämna servern.
+    return { ok: false, error: FAILED, wrongCode: false };
+  }
 }
 
 /**

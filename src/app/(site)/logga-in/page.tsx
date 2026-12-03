@@ -25,7 +25,7 @@ export default async function LoginPage({
   // tillbaka hit från Mina sidor.
   const next = safeNextPath(params.next);
   if (user?.status === "approved") {
-    redirect(next ?? (user.role === "admin" ? "/admin" : "/medlem"));
+    redirect(user.role === "admin" ? "/tvafaktor" : next ?? "/medlem");
   }
 
   return (

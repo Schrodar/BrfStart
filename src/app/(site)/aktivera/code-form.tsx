@@ -5,7 +5,7 @@ import { Field, FormError, Input, SubmitButton } from "@/components/ui";
 import { useTerms } from "@/components/site-settings-provider";
 import { activateWithCodeAction, type ActivateState } from "./actions";
 
-/** Koden från brevet och ett lösenord – det är hela kontot. */
+/** En tidsbegränsad engångskod för hushållets medlemskonto. */
 export function CodeForm() {
   const terms = useTerms();
   const [state, action] = useActionState<ActivateState, FormData>(
@@ -21,7 +21,7 @@ export function CodeForm() {
         label="Kod"
         htmlFor="code"
         required
-        hint="Står i brevet från föreningen, till exempel K7QF-M2XP-9CRT."
+        hint="Engångskoden står i brevet, till exempel K7QF-M2XP-9CRT. Den gäller i 14 dagar."
       >
         <Input
           id="code"
@@ -38,7 +38,7 @@ export function CodeForm() {
         label="Välj lösenord"
         htmlFor="password"
         required
-        hint={`Minst 8 tecken. Har ${terms.unitDefinite} redan ett konto får det det här lösenordet, och den gamla inloggningen slutar fungera.`}
+        hint={`8–128 tecken. En ny kod från JnM kan återställa ${terms.unitGenitive} vanliga medlemskonto. Styrelseadmin återställs separat.`}
       >
         <Input
           id="password"
@@ -46,6 +46,7 @@ export function CodeForm() {
           type="password"
           required
           minLength={8}
+          maxLength={128}
           autoComplete="new-password"
         />
       </Field>
@@ -57,6 +58,7 @@ export function CodeForm() {
           type="password"
           required
           minLength={8}
+          maxLength={128}
           autoComplete="new-password"
         />
       </Field>

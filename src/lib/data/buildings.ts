@@ -148,13 +148,13 @@ export async function deleteBuilding(id: string): Promise<
   | { ok: true; apartments: number; floorPlanPaths: string[]; photoPaths: string[] }
   | { ok: false; error: string }
 > {
-  const { db } = await getTenantDb();
+  const { db, associationId } = await getTenantDb();
   const building = await db.building.findFirst({ where: { id } });
   if (!building) return { ok: false, error: "Huset hittades inte." };
 
   const apartments = await db.apartment.findMany({
     where: { buildingId: id },
-    include: { photos: true },
+    include: { photos: { where: { associationId } } },
   });
 
   const floorPlanPaths = apartments

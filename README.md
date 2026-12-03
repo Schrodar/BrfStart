@@ -5,9 +5,10 @@ uppgifter och färger, och du har en färdig sida med publik information,
 medlemsområde och adminpanel där styrelsen sköter allt innehåll själv.
 
 > **Status:** Databas (**Supabase Postgres via Prisma**) och inloggning
-> (**Supabase Auth**) är inkopplade, och filer (foton, planritningar, dokument)
-> ligger i **Supabase Storage**. Kvar: e-post loggas till konsolen (byts mot
-> Resend). Se [Backend-status](#backend-status).
+> (**Supabase Auth**) är inkopplade, filer (foton, planritningar, dokument)
+> ligger i **Supabase Storage**, och e-post till styrelsen går via **Resend**
+> från en avsändaradress som alla föreningar delar. Se
+> [Backend-status](#backend-status).
 
 ## Teknik
 
@@ -20,7 +21,8 @@ medlemsområde och adminpanel där styrelsen sköter allt innehåll själv.
 - **Supabase Storage** för lägenhetsfoton (publik) samt planritningar och
   föreningsdokument (privata, nås via signerade URL:er)
 - **Multi-tenant**: delad databas, en deploy per förening (se nedan)
-- E-post (Resend) kopplas in i nästa steg
+- **Resend** för e-post, från en avsändaradress som alla föreningar delar (se
+  [E-post](#e-post))
 
 ## Kom igång
 
@@ -70,45 +72,50 @@ godkännande.
   deras hash sparas.
 - Koden löses in på `/aktivera`: den boende väljer ett lösenord och
   lägenhetens konto skapas. Sedan loggar man in med **lägenhetsnummer och
-  lösenord**. Samma kod igen ger kontot ett nytt lösenord och loggar ut alla
-  enheter – så återställs ett glömt lösenord. Högst tio felaktiga koder per IP
-  och kvart.
-- **Tappad kod:** JnM skapar en ny kod på lägenhetens sida eller under Konton
-  (den gamla slutar gälla) och ett nytt brev går till brevlådan – aldrig till
-  en e-postadress.
+  lösenord**. Koden gäller **en gång i 14 dagar** och förbrukas atomiskt före
+  kontoändringen. Den återöppnas inte efter ett Auth-/databasfel; JnM behöver
+  först kontrollera utfallet. Alla försök omfattas av delad rate limiting.
+- **Tappad kod eller glömt lösenord:** JnM kontrollerar mottagaren och utfärdar
+  en ny engångskod på lägenhetens sida eller under Konton. Den gamla slutar
+  gälla och det nya brevet går genom föreningens kontrollerade distributionsväg.
+  Personliga konton, spärrade konton och äldre hushållsadmins återställs separat.
 - **Ägarbyte:** kontot raderas så att säljaren loggas ut, annonsen rensas och
   koden slutar gälla. JnM gör det på lägenhetens sida och skriver ut köparens
   brev. Styrelsens "Försäljningen är klar" under Till salu gör samma sak, och
   köparens brev kommer sedan från JnM.
-- **Styrelsen** använder sin lägenhets konto. En admin i styrelsen, eller JnM
-  i supportläget, ger kontot admin-rätt under Styrelse → Konton: sök fram
-  lägenheten och välj Gör till admin. Hela hushållet delar då admin-rätten,
-  och den följer med när koden används igen. Säljs lägenheten raderas kontot,
-  och admin-rätten med det. Ingen kan ta bort sin egen admin-rätt – det gör en
-  annan admin eller JnM.
-- **En ledamot som inte bor i föreningen** (t.ex. HSB:s) får ett personligt
-  konto och loggar in med e-posten. JnM bjuder in från JnM-panelen eller med:
+- **Styrelsen** använder personliga konton med e-post och obligatorisk
+  **tvåfaktor (AAL2)**. `/tvafaktor` ger registrering, kodkontroll och
+  avbryt/utloggning. Hushållskonton kan inte längre få adminbehörighet; gamla
+  adminrader behålls men ger endast medlemsåtkomst. Ordna en personlig
+  inbjudan och kontrollera MFA innan den gamla rollen tas bort under Konton.
+- **Ny personlig admin:** JnM verifierar personen och bjuder in från JnM-panelen
+  eller med följande reservkommando, som inte ska köras utan identitetskontroll:
 
   ```bash
   npm run admin:invite -- brf-min-forening din@epost.se https://min-forening.se "Ditt Namn"
   ```
 
   Skriptet skriver ut en engångslänk till föreningens `/aktivera`. Där väljer
-  personen sitt lösenord, och först då skapas kontot och admin-raden.
+  personen sitt lösenord, och först då skapas kontot och admin-raden. MFA
+  krävs sedan före adminåtkomst. För en befintlig personlig admin används
+  `--reset` efter identitetskontroll. Lösenordsåterställning tar aldrig bort MFA.
+
+Se [införande, återställning och testmiljökontroller](docs/auth-security-rollout.md)
+för övergången, gamla brev, sessioners kvarvarande JWT-livslängd och manuella steg.
 
 Sajten mejlar aldrig de boende: styrelsens svar och nya statusar syns på Mina
-sidor. Det enda mejlet går till styrelsen när en felanmälan kommer in.
+sidor. Det enda mejlet går till styrelsen när en felanmälan kommer in (se
+[E-post](#e-post)).
 
 **Supportläget** öppnas med en engångslänk från JnM-panelen, eller med
 `npm run support:link -- <slug> <plattformsadmin-e-post> <sajtens-adress>`.
 Hus, lägenheter och koder finns bara där. Allt som ändras under
 supportläget syns för styrelsen i Admin → Supportlogg.
 
-**Övergång från registreringen:** gamla personliga boendekonton kan logga in
-med e-post tills breven har delats ut. Ett sådant konto tas bort när
-lägenhetens kod används första gången. De som blir kvar tas bort med
-`npm run members:legacy -- <slug> --bekrafta` (utan `--bekrafta` visas bara
-vilka det gäller), och därefter `npm run users:prune`.
+**Övergång från registreringen:** gamla personliga boendekonton kan fortfarande
+logga in med e-post. En hushållskod får inte radera eller ta över ett sådant
+konto. JnM behöver kontrollera ägarskap och planera övergången separat; inga
+städscript eller dataändringar ingår automatiskt i säkerhetsuppdateringen.
 
 > Obs: seed-datans konton är enbart visningsdata – för att logga in krävs ett
 > riktigt konto i Supabase Auth.
@@ -211,6 +218,42 @@ kraschar mot en databas som saknar den. Därför:
    och kolumner påverkar inte sajterna som redan kör.
 3. Först därefter: deploya BrfStart och synka schemat i JohanIt och BrfApp.
 
+## E-post
+
+Sajten skickar ett enda slags mejl: en avisering till styrelsen när en
+felanmälan kommer in. De boende får aldrig mejl. Koden finns i
+[`src/lib/email.ts`](src/lib/email.ts).
+
+- **En avsändare för alla föreningar.** Alla sajter skickar via samma
+  Resend-konto och från samma adress på JnM:s domän. Föreningens namn
+  (kortnamnet, annars hela namnet) blir avsändarnamn:
+  `"Brf Ekbacken" <notiser@byjnm.se>`. Ingen förening behöver en egen domän i
+  Resend, och ingen kund behöver lägga in DNS-poster.
+- **Mottagare.** Mejlet går till föreningens e-post under Admin → Föreningsinfo
+  → Namn och kontakt. `ADMIN_NOTIFICATION_EMAIL` går före, om styrelsen vill ha
+  aviseringarna någon annanstans.
+- **Svar.** Har anmälaren lämnat sin e-post blir den svarsadress, så att
+  styrelsen kan svara direkt i mejlet. Lägenhetens konto har ingen e-post. Då
+  svarar styrelsen genom att uppdatera ärendet, och anmälaren ser svaret under
+  Mina sidor.
+- **Innehåll.** Ärendenummer, kategori, plats, anmälare, beskrivning och en
+  länk till Admin → Felanmälningar. Länken byggs från `NEXT_PUBLIC_SITE_URL`.
+- **Taggar.** Varje mejl får taggarna `forening=<slug>` och `typ=felanmalan`,
+  så att loggen i Resend kan filtreras per förening.
+
+Värdena är desamma i alla deployer. Lägg dem gärna som delade variabler i
+Coolify, så att en ny förening får dem direkt:
+
+| Variabel | Värde |
+|---|---|
+| `RESEND_API_KEY` | En nyckel med bara sändbehörighet |
+| `EMAIL_FROM` | Bara adressen, t.ex. `notiser@byjnm.se`, på en domän som är verifierad i Resend. Namnet blir föreningens. |
+
+Saknas någon av dem skickas inget, och lokalt skrivs mejlet till konsolen i
+stället. Ett mejl som inte går iväg stoppar aldrig en felanmälan: ärendet
+sparas ändå, och felet loggas utan innehåll. `RESEND_API_URL` skickar anropet
+till en lokal mottagare och används bara i test.
+
 ## Drift (Coolify på egen VPS)
 
 Varje förening är en egen applikation i Coolify, byggd från repot med
@@ -221,16 +264,19 @@ Miljövariabler per förening (se `.env.example`):
 
 | Variabel | Vid bygget | Vid körning |
 |---|:---:|:---:|
-| `DATABASE_URL` | ✓ | ✓ |
+| `DATABASE_URL` | BuildKit-secret | ✓ |
 | `ASSOCIATION_SLUG` | ✓ | ✓ |
 | `NEXT_PUBLIC_SITE_URL` | ✓ | ✓ |
 | `NEXT_PUBLIC_SUPABASE_URL` | ✓ | ✓ |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | ✓ | ✓ |
 | `NEXT_PUBLIC_HERO_VIDEO` (valfri) | ✓ | |
 | `SUPABASE_SERVICE_ROLE_KEY` | | ✓ |
-| `ADMIN_NOTIFICATION_EMAIL`, `RESEND_API_KEY`, `EMAIL_FROM` | | ✓ |
+| `RESEND_API_KEY`, `EMAIL_FROM` (samma i alla deployer) | | ✓ |
+| `ADMIN_NOTIFICATION_EMAIL` (valfri) | | ✓ |
 
-"Vid bygget" = markera som *Build Variable* i Coolify. De publika sidorna
+"Vid bygget" gäller publika värden och `ASSOCIATION_SLUG` som *Build Variable*.
+`DATABASE_URL` ska i stället monteras som BuildKit-secret med id `DATABASE_URL`,
+aldrig som ett vanligt build-argument. De publika sidorna
 förrenderas med föreningens data, så bygget läser databasen, och `NEXT_PUBLIC_*`
 bakas in i klientkoden – ändras de krävs ett nytt bygge, inte bara omstart.
 `DIRECT_URL` behövs bara när migreringar körs (lokalt), inte i Coolify.
@@ -269,7 +315,7 @@ applikationens *Resource Limits*.
 - Nyheter, dokument, styrelse/valberedning, föreningsfakta, sidtexter
 - Felanmälningar (status, svar till anmälaren, mötesläge)
 - Till salu (annonser och annonsrätt) och trapphustavlor
-- Konton: admin-rätt för ledamöternas lägenhetskonton
+- Konton: personliga styrelseadmins med MFA och övergång från äldre hushållsroller
 - Vanliga frågor: frågor och svar, utkast, kategorier, ordning med dra och
   släpp, förhandsgranskning (se nedan)
 
@@ -331,7 +377,8 @@ src/
     (publika sidor)      page.tsx, om-foreningen, styrelse, nyheter, dokument,
                          for-maklare, felanmalan, vanliga-fragor, kontakt,
                          integritetspolicy
-    logga-in, aktivera   Inloggning och aktivering med koden i brevet
+    logga-in, aktivera   Inloggning och aktivering med engångskoden i brevet
+    tvafaktor/           Registrering och kontroll av styrelseadminens MFA
     medlem/              Inloggat medlemsområde (skyddat)
     admin/               Adminpanel (skyddad, endast styrelse)
   components/
@@ -344,7 +391,7 @@ src/
     supabase/            Supabase-klienter (server, client, admin, middleware)
     data/                DATALAGER – Prisma-anrop mot Supabase, mappat till types
     auth.ts              getCurrentUser + guards (Supabase Auth)
-    email.ts             E-poststub. Byts mot Resend.
+    email.ts             E-post via Resend (felanmälan till styrelsen)
     types.ts             Domäntyper (datalagret mappar Prisma-rader hit)
 prisma/
   schema.prisma          Datamodell (speglar src/lib/types.ts)
@@ -359,7 +406,7 @@ scripts/
 | --------- | ----------------------------------------------------------------- |
 | Databas   | ✅ Inkopplad – Supabase Postgres via Prisma (`src/lib/data/*`)     |
 | Auth      | ✅ Inkopplad – Supabase Auth (`src/lib/auth.ts`, `src/lib/supabase/*`) |
-| E-post    | ⏳ Konsol-stub i `src/lib/email.ts` – byts mot Resend              |
+| E-post    | ✅ Inkopplad – Resend (`src/lib/email.ts`), en avsändare för alla föreningar |
 | Filer     | ✅ Inkopplad – Supabase Storage (`src/lib/storage.ts`), 3 buckets    |
 
 Datalagret exponerar samma funktionssignaturer oavsett backend, så sidor och
@@ -383,3 +430,46 @@ npm run support:link    # supportlänk till en förenings adminpanel
 npm run members:legacy  # ta bort gamla personliga boendekonton (torrkörning utan --bekrafta)
 npm run users:prune     # ta bort inloggningar som inte hör till någon förening
 ```
+
+## Säkerhetsuppdatering och lokal Node
+
+Säkerhetsändringarna kräver inga databasmigreringar. Se
+[överlämning och driftsordning](docs/security-handover-2026-12-03.md) innan
+produktionsväxling. Redis och personlig admin-MFA måste vara förberedda enligt
+instruktionerna; lokal verifiering är inte verifierad produktion.
+
+Windows har en projektlokal Node **22.23.5**, verifierad mot officiell SHA256.
+Systemets Node/PATH ändras inte. På en ny dator körs bootstrap först:
+
+```powershell
+.\scripts\install-node.ps1
+.\scripts\with-node.ps1 npm ci
+.\scripts\with-node.ps1 npm run test:security
+.\scripts\with-node.ps1 npm run typecheck
+.\scripts\with-node.ps1 npm run build
+.\scripts\with-node.ps1 node scripts/verify-runtime.mjs
+```
+
+För kommandon med egna `--`-avgränsare, skicka argumenten som en explicit
+PowerShell-array till `-CommandArgs` så att PowerShell inte tar bort avgränsaren.
+Andra plattformar använder säkerhetsfixad Node 22.23.5 eller senare inom 22,
+alternativt minst 24.22.3 inom 24, enligt `engines.node`. `.npmrc` nekar äldre
+runtime. `.tools` är lokal, Git-ignorerad och undantas från Docker/typkontroll.
+Dockerbasen är låst till Node 22.23.5 och en verifierad image-digest.
+
+Prisma och Prisma Client ligger kvar på 6.19.3. Två snäva overrides under
+`@prisma/config@6.19.3` väljer `deepmerge-ts@8.0.2` och `effect@3.22.5` för
+säkerhetsfixarna. Faktisk Prisma-konfigurationsladdning, nested merge,
+felaktig konfiguration och klientgenerering kontrolleras; detta är en lokal
+kompatibilitetsåtgärd, inte en officiell Prisma6-uppgradering. Om egna Prisma-
+konfigurationer/Map-merges införs ska kompatibiliteten granskas igen.
+Overrides ska omprövas när Prisma levererar en kompatibel officiell fix.
+
+Efter driftsättning, i den körande containerns terminal:
+
+```sh
+node /app/verify-runtime.mjs
+```
+
+Resultatet måste visa `valid: true`. Skriptet laddar även Sharps native-bibliotek
+via Nexts egen modulupplösning. Det gör inga databas- eller externa anrop.

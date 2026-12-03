@@ -54,19 +54,20 @@ export function LiveBoard({ data, now }: { data: BoardData; now: Date }) {
     setFitted((prev) => (JSON.stringify(prev) === JSON.stringify(result) ? prev : result));
   }, [area, measure]);
 
-  // Mät före första målningen, och igen när anslagen ändras.
+  // ResizeObserver levererar första mätningen och nya mått före målning.
+  // Även mätlistan observeras: bilder och ändrade texter kan ändra kortens höjd.
   useLayoutEffect(() => {
-    fit();
-  }, [fit, activeKey]);
-
-  // …och när ytan ändrar storlek eller typsnitten har laddats.
-  useEffect(() => {
-    if (!area) return;
+    if (!area || !measure) return;
     const observer = new ResizeObserver(() => fit());
     observer.observe(area);
-    document.fonts?.ready.then(() => fit());
-    return () => observer.disconnect();
-  }, [area, fit]);
+    observer.observe(measure);
+    let active = true;
+    document.fonts?.ready.then(() => { if (active) fit(); });
+    return () => {
+      active = false;
+      observer.disconnect();
+    };
+  }, [area, measure, fit, activeKey]);
 
   const byId = new Map(active.map((n) => [n.id, n]));
   const pages: BoardNotice[][] | undefined = fitted
@@ -75,11 +76,9 @@ export function LiveBoard({ data, now }: { data: BoardData; now: Date }) {
 
   // Bläddra mellan sidorna när allt inte får plats på en gång.
   const pageCount = pages?.length ?? 1;
+  if (pageCount <= 1 && page !== 0) setPage(0);
   useEffect(() => {
-    if (pageCount <= 1) {
-      setPage(0);
-      return;
-    }
+    if (pageCount <= 1) return;
     const id = setInterval(() => setPage((p) => (p + 1) % pageCount), ROTATE_MS);
     return () => clearInterval(id);
   }, [pageCount]);

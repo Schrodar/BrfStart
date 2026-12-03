@@ -37,8 +37,10 @@ function CodeActivation({ terms }: { terms: Terms }) {
           </CardBody>
         </Card>
         <p className="mt-4 text-center text-xs text-muted">
-          Glömt lösenordet? Använd koden igen. Har ni tappat brevet får{" "}
-          {terms.unitDefinite} en ny kod – kontakta styrelsen.
+          Koden kan användas en gång inom 14 dagar från att brevet skapades.
+          Glömt lösenordet eller utgången kod? Kontakta styrelsen. JnM kontrollerar
+          mottagaren och ger {terms.unitDefinite} ett nytt brev. Styrelseadmin får
+          en personlig återställningslänk och använder tvåfaktor.
         </p>
       </Container>
     </Section>
@@ -72,7 +74,7 @@ export default async function ActivatePage({
           <>
             <p className="mt-2 text-center text-sm text-muted">
               {invitation.role === "admin"
-                ? `Du har bjudits in som styrelseadmin. ${step}, så kommer du direkt till adminpanelen.`
+                ? `Du har bjudits in som styrelseadmin med ett personligt konto. ${step} och bekräfta sedan tvåfaktor för att öppna adminpanelen.`
                 : `Du har bjudits in som ${terms.memberSingular}. ${step}, så kommer du direkt till Mina sidor.`}
             </p>
             <Card className="mt-6">

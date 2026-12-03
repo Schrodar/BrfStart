@@ -4,11 +4,12 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { knowsPassword } from "@/lib/supabase/password-check";
 import type { Role } from "@/lib/types";
 import { findAuthUserId } from "./auth-users";
+import { isApartmentAccountEmail } from "@/lib/account-policy";
 
 /**
- * Inbjudningar till föreningen med e-post – undantaget för en ledamot som inte
- * bor i föreningen. Ledamöterna använder annars sin lägenhets konto, som får
- * admin-rätt under Konton. Inbjudningarna skapas i JnM-panelen eller med
+ * Personliga inbjudningar till föreningen med e-post. Alla styrelseadmins
+ * använder ett eget konto med MFA, aldrig hushållets konto.
+ * Inbjudningarna skapas efter identitetskontroll i JnM-panelen eller med
  * `npm run admin:invite` och löses in här, på /aktivera.
  *
  * En inbjudan ger ingen åtkomst i sig. Member-raden skapas först vid inlösen,
@@ -67,7 +68,7 @@ export async function getActivation(
       resetsPassword: true,
     },
   });
-  if (!row) return null;
+  if (!row || isApartmentAccountEmail(row.email)) return null;
 
   const { resetsPassword, ...invitation } = row;
   const accountId = await findAuthUserId(row.email);
@@ -101,68 +102,69 @@ export async function redeemInvitation(
   const invitation = await db.memberInvitation.findFirst({
     where: openWhere(token),
   });
-  if (!invitation) return { ok: false, error: INVALID };
+  if (!invitation || isApartmentAccountEmail(invitation.email)) return { ok: false, error: INVALID };
+
+  const email = invitation.email;
+  const accountId = await findAuthUserId(email);
+  // Fel lösenord ska inte bränna en äldre verifieringsinbjudan. Kontrollera
+  // före förbrukningen, men utför inga kontoändringar förrän den lyckats.
+  if (accountId && !invitation.resetsPassword && !(await knowsPassword(email, input.password))) {
+    return { ok: false, error: "Fel lösenord för ditt befintliga konto. Be JnM om en ny personlig inbjudan om du behöver återställning." };
+  }
 
   // Villkoret usedAt: null gör inlösen till en engångshändelse även om två
   // requests kommer samtidigt – bara den ena uppdaterar raden.
   const claimed = await db.memberInvitation.updateMany({
-    where: { id: invitation.id, usedAt: null },
+    where: { id: invitation.id, ...openWhere(token) },
     data: { usedAt: new Date() },
   });
   if (claimed.count !== 1) return { ok: false, error: INVALID };
 
-  const fail = async (error: string): Promise<RedeemResult> => {
-    await db.memberInvitation.updateMany({
-      where: { id: invitation.id },
-      data: { usedAt: null },
-    });
-    return { ok: false, error };
-  };
+  // En timeout kan inträffa EFTER att Auth ändrat kontot. Återöppna aldrig
+  // länken efter förbrukningen; support måste först kontrollera utfallet.
+  const failure: RedeemResult = { ok: false, error: "Aktiveringen kunde inte slutföras och länken är förbrukad. Kontakta JnM för kontroll och en ny personlig inbjudan." };
+  try {
+    const admin = createSupabaseAdminClient();
 
-  const email = invitation.email;
-  const admin = createSupabaseAdminClient();
-  const accountId = await findAuthUserId(email);
+    if (!accountId) {
+      const { error } = await admin.auth.admin.createUser({
+        email,
+        password: input.password,
+        email_confirm: true,
+      });
+      if (error) return failure;
+    } else if (invitation.resetsPassword) {
+      const { error } = await admin.auth.admin.updateUserById(accountId, {
+        password: input.password,
+        email_confirm: true,
+      });
+      if (error) return failure;
+    }
 
-  if (!accountId) {
-    const { error } = await admin.auth.admin.createUser({
-      email,
-      password: input.password,
-      email_confirm: true,
+    // Styrelsens admins anger ofta ingen lägenhet. Ett tomt fält ska inte sudda
+    // ut en lägenhet som en befintlig medlem redan har.
+    const apartment = input.apartment.trim() || invitation.apartment;
+    const member = {
+      fullName: input.fullName.trim() || invitation.fullName,
+      ...(apartment ? { apartment } : {}),
+      role: invitation.role,
+      status: "approved" as const,
+      canManageListing: invitation.canManageListing,
+    };
+    // E-post jämförs utan skiftläge, precis som vid inloggningen – annars kunde
+    // en tidigare registrering med versaler ge två medlemsrader.
+    const existing = await db.member.findFirst({
+      where: { email: { equals: email, mode: "insensitive" } },
+      select: { id: true },
     });
-    if (error) return fail("Kontot kunde inte skapas. Försök igen.");
-  } else if (invitation.resetsPassword) {
-    const { error } = await admin.auth.admin.updateUserById(accountId, {
-      password: input.password,
-      email_confirm: true,
-    });
-    if (error) return fail("Kontot kunde inte uppdateras. Försök igen.");
-  } else if (!(await knowsPassword(email, input.password))) {
-    return fail(
-      "Fel lösenord för ditt befintliga konto. Har du glömt det, be styrelsen kontakta JnM om en ny inbjudan.",
-    );
+    if (existing) {
+      await db.member.update({ where: { id: existing.id }, data: member });
+    } else {
+      await db.member.create({ data: { associationId, email, ...member } });
+    }
+
+    return { ok: true, email, role: invitation.role };
+  } catch {
+    return failure;
   }
-
-  // Styrelsens admins anger ofta ingen lägenhet. Ett tomt fält ska inte sudda
-  // ut en lägenhet som en befintlig medlem redan har.
-  const apartment = input.apartment.trim() || invitation.apartment;
-  const member = {
-    fullName: input.fullName.trim() || invitation.fullName,
-    ...(apartment ? { apartment } : {}),
-    role: invitation.role,
-    status: "approved" as const,
-    canManageListing: invitation.canManageListing,
-  };
-  // E-post jämförs utan skiftläge, precis som vid inloggningen – annars kunde
-  // en tidigare registrering med versaler ge två medlemsrader.
-  const existing = await db.member.findFirst({
-    where: { email: { equals: email, mode: "insensitive" } },
-    select: { id: true },
-  });
-  if (existing) {
-    await db.member.update({ where: { id: existing.id }, data: member });
-  } else {
-    await db.member.create({ data: { associationId, email, ...member } });
-  }
-
-  return { ok: true, email, role: invitation.role };
 }
