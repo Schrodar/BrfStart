@@ -15,7 +15,7 @@ export default async function LoginPage({
 }: {
   searchParams: Promise<{ next?: string }>;
 }) {
-  const [user, params, { terms }] = await Promise.all([
+  const [user, params, { terms, features }] = await Promise.all([
     getCurrentUser(),
     searchParams,
     getSiteSettings(),
@@ -25,7 +25,8 @@ export default async function LoginPage({
   // tillbaka hit från Mina sidor.
   const next = safeNextPath(params.next);
   if (user?.status === "approved") {
-    redirect(user.role === "admin" ? "/tvafaktor" : next ?? "/medlem");
+    if (user.role !== "admin") redirect(next ?? "/medlem");
+    redirect(features.adminMfa ? "/tvafaktor" : next ?? "/admin");
   }
 
   return (

@@ -57,6 +57,8 @@ function fixture() {
     getUserError: null, levelError: null, level: { currentLevel: "aal1", nextLevel: "aal1" },
     factors: [], factorError: null, verifyError: null, verifyElevates: true, enrollmentError: null,
     rate: { allowed: true }, support: null, cookie: null,
+    // Codex tester gäller föreningar med strömbrytaren Tvåfaktor för styrelsen.
+    features: { adminMfa: true },
     calls: [], mutations: [], doc: { visibility: "board", storagePath: "docs/test.pdf" },
   };
   const record = (name, value) => state.calls.push([name, value]);
@@ -146,10 +148,20 @@ function fixture() {
   } };
   const clients = { createSupabaseServerClient: async () => supabase };
   const limiter = {
-    reserveRateLimit: async (scope) => { record("rate", scope); return state.rate; },
-    rateLimitMessage: (result) => `Rate limit ${result.reason}`,
+    reserveAttempt: async (scope, account) => {
+      record("rate", [scope, account]);
+      return state.rate.allowed
+        ? { allowed: true, refund: () => record("rate.refund", scope) }
+        : { allowed: false, message: "Rate limit" };
+    },
   };
-  const settings = { getSiteSettings: async () => { record("settings.read"); return { terms: { unitNumber: "lägenhetsnummer", unitGenitive: "lägenhetens" } }; } };
+  const settings = {
+    getSiteSettings: async () => {
+      record("settings.read");
+      return { terms: { unitNumber: "lägenhetsnummer", unitGenitive: "lägenhetens" }, features: { ...state.features } };
+    },
+    isEnabled: async (key) => state.features[key],
+  };
   const authData = {
     getMemberByEmail: async () => { record("membership.read"); return state.member; },
     getOwnedApartmentNumber: async () => "23",
@@ -161,7 +173,7 @@ function fixture() {
     "next/headers": { cookies: async () => ({ get: () => state.cookie ? { value: state.cookie } : null }) },
     "@/lib/data": authData, "@/lib/data/support": { SUPPORT_COOKIE: "support", getActiveSupportSession: async () => state.support },
     "@/lib/support-log": { markSupportRequest: (actor) => state.mutations.push(["support.context", actor]) },
-    "@/lib/supabase/server": clients, "@/lib/account-policy": policy,
+    "@/lib/supabase/server": clients, "@/lib/account-policy": policy, "@/lib/site-settings": settings,
   });
   const dataDependencies = {
     "@/lib/tenant": { getTenantDb: async () => { record("tenant.read"); return { db, associationId: "tenant-1" }; } },
@@ -178,14 +190,17 @@ function fixture() {
     ...dataDependencies, "node:crypto": { createHash },
     "@/lib/supabase/password-check": { knowsPassword: async () => !state.authFailure },
   }, { Date: Clock });
-  const mfa = load("src/app/(site)/tvafaktor/actions.ts", { "next/navigation": navigation, "@/lib/auth": auth, "@/lib/rate-limit": limiter, "@/lib/supabase/server": clients });
+  const mfa = load("src/app/(site)/tvafaktor/actions.ts", {
+    "next/navigation": navigation, "@/lib/auth": auth, "@/lib/rate-limit": limiter,
+    "@/lib/supabase/server": clients, "@/lib/site-settings": settings,
+  });
   const login = load("src/lib/actions/auth.ts", {
     "next/navigation": navigation, zod, "@/lib/data": authData, "@/lib/site-settings": settings,
     "@/lib/utils": { safeNextPath: () => null }, "@/lib/supabase/server": clients, "@/lib/account-policy": policy, "@/lib/rate-limit": limiter,
   });
   const activation = load("src/app/(site)/aktivera/actions.ts", {
     "next/navigation": navigation, zod, "@/lib/data": { ...codes, ...invitations },
-    "@/lib/supabase/server": clients, "@/lib/rate-limit": limiter,
+    "@/lib/supabase/server": clients, "@/lib/rate-limit": limiter, "@/lib/site-settings": settings,
   });
   class Response {
     constructor(body, options) { this.body = body; this.status = options.status; }
@@ -396,23 +411,92 @@ test("MFA failure and missing AAL2 cannot enter admin; logout remains usable", a
   assert.deepEqual(plain(state.mutations.at(-1)), ["signOut", { scope: "local" }]);
 });
 
-for (const reason of ["limited", "unavailable"]) {
-  for (const endpoint of ["login", "code", "invitation", "enroll", "verify"]) {
-    test(`${endpoint}: ${reason} reservation stops before DB or Auth`, async () => {
-      const { state, login, activation, mfa } = fixture(); state.rate = { allowed: false, reason, retryAfterSeconds: 30 };
-      const run = {
-        login: () => login.loginAction({}, fd({ identifier: "admin@example.test", password: "password" })),
-        code: () => activation.activateWithCodeAction({}, fd({ code: CODE, password: "new-password", confirm: "new-password" })),
-        invitation: () => activation.activateAction({}, fd({ token: "invite-token", fullName: "Admin", password: "new-password", confirm: "new-password" })),
-        enroll: () => mfa.prepareMfaAction(),
-        verify: () => mfa.verifyMfaAction({}, fd({ factorId: "verified", code: "123456" })),
-      }[endpoint];
-      assert((await run()).error);
-      assert.equal(state.mutations.length, 0);
-      assert.deepEqual(state.calls.map(([name]) => name), ["rate"]);
-    });
-  }
-}
+const rateCalls = (state) => state.calls.filter(([name]) => name.startsWith("rate"));
+
+test("login: a blocked account stops before Auth", async () => {
+  const { state, login } = fixture(); state.rate = { allowed: false };
+  assert.equal((await login.loginAction({}, fd({ identifier: "admin@example.test", password: "password" }))).error, "Rate limit");
+  assert.deepEqual(state.calls.map(([name]) => name), ["settings.read", "rate"]);
+  assert.deepEqual(rateCalls(state), [["rate", ["login", "admin@example.test"]]]);
+  assert.equal(state.mutations.length, 0);
+});
+
+test("login counts on the account and refunds only a correct password", async () => {
+  const { state, login } = fixture();
+  state.authFailure = { message: "Invalid login credentials" };
+  assert((await login.loginAction({}, fd({ identifier: "23", password: "wrong" }))).error);
+  assert.deepEqual(rateCalls(state), [["rate", ["login", "lgh-apt-1@konto.invalid"]]]);
+  state.authFailure = null; state.calls = [];
+  await redirects(() => login.loginAction({}, fd({ identifier: "admin@example.test", password: "right" })), "/tvafaktor");
+  assert.deepEqual(rateCalls(state).map(([name]) => name), ["rate", "rate.refund"]);
+});
+
+test("MFA verify: a blocked account stops before the factor APIs", async () => {
+  const { state, mfa } = fixture(); state.rate = { allowed: false };
+  state.factors = [{ id: "verified", factor_type: "totp", status: "verified" }];
+  assert.equal((await mfa.verifyMfaAction({}, fd({ factorId: "verified", code: "123456" }))).error, "Rate limit");
+  assert.deepEqual(rateCalls(state), [["rate", ["mfa", "member-1"]]]);
+  assert.equal(state.calls.filter(([name]) => name === "factors.read").length, 0);
+  assert.equal(state.mutations.length, 0);
+});
+
+test("MFA counts a wrong code and refunds a right one", async () => {
+  const { state, mfa } = fixture(); state.factors = [{ id: "verified", factor_type: "totp", status: "verified" }];
+  state.verifyError = { message: "wrong code" };
+  assert((await mfa.verifyMfaAction({}, fd({ factorId: "verified", code: "123456" }))).error);
+  assert.equal(state.calls.filter(([name]) => name === "rate.refund").length, 0);
+  state.verifyError = null;
+  await redirects(() => mfa.verifyMfaAction({}, fd({ factorId: "verified", code: "123456" })), "/admin");
+  assert.equal(state.calls.filter(([name]) => name === "rate.refund").length, 1);
+});
+
+test("MFA enrollment is not limited", async () => {
+  const { state, mfa } = fixture(); state.rate = { allowed: false };
+  assert((await mfa.prepareMfaAction()).qr);
+  assert.equal(rateCalls(state).length, 0);
+});
+
+test("activation with the letter code or a new-password invitation is not limited", async () => {
+  const { state, activation } = fixture(); state.rate = { allowed: false };
+  await redirects(() => activation.activateWithCodeAction({}, fd({ code: CODE, password: "new-password", confirm: "new-password" })), "/medlem");
+  await redirects(() => activation.activateAction({}, fd({ token: "invite-token", fullName: "Admin", password: "new-password", confirm: "new-password" })), "/tvafaktor");
+  assert.equal(rateCalls(state).length, 0);
+});
+
+test("an invitation to an existing account limits its password check on that account", async () => {
+  const { state, activation } = fixture(); state.authId = "personal-auth"; state.invitation.resetsPassword = false;
+  state.rate = { allowed: false };
+  assert.equal((await activation.activateAction({}, fd({ token: "invite-token", fullName: "Admin", password: "existing" }))).error, "Rate limit");
+  assert.deepEqual(rateCalls(state), [["rate", ["login", "admin@example.test"]]]);
+  assert.equal(state.mutations.length, 0);
+  state.rate = { allowed: true }; state.calls = [];
+  await redirects(() => activation.activateAction({}, fd({ token: "invite-token", fullName: "Admin", password: "existing" })), "/tvafaktor");
+  assert.deepEqual(rateCalls(state).map(([name]) => name), ["rate", "rate.refund"]);
+});
+
+test("without the MFA switch an approved admin opens admin and board documents", async () => {
+  const { state, auth, documents } = fixture(); state.features.adminMfa = false;
+  assert.equal((await auth.requireAdmin()).id, "member-1");
+  assert.equal((await documents.GET({}, { params: Promise.resolve({ id: "board-doc" }) })).status, 307);
+  assert.equal(state.calls.filter(([name]) => name === "aal.read").length, 0);
+});
+
+test("without the MFA switch login, activation and the MFA actions lead straight to admin", async () => {
+  const { state, login, activation, mfa } = fixture(); state.features.adminMfa = false;
+  await redirects(() => login.loginAction({}, fd({ identifier: "admin@example.test", password: "password" })), "/admin");
+  await redirects(() => activation.activateAction({}, fd({ token: "invite-token", fullName: "Admin", password: "new-password", confirm: "new-password" })), "/admin");
+  await redirects(() => mfa.prepareMfaAction(), "/admin");
+  await redirects(() => mfa.verifyMfaAction({}, fd({ factorId: "verified", code: "123456" })), "/admin");
+  assert.equal(state.mutations.filter(([name]) => name.startsWith("mfa.")).length, 0);
+});
+
+test("without the MFA switch household and rejected accounts still get no admin", async () => {
+  const { state, auth } = fixture(); state.features.adminMfa = false;
+  state.member.email = state.user.email = "lgh-apt-1@konto.invalid";
+  await redirects(() => auth.requireAdmin(), "/medlem");
+  const other = fixture(); other.state.features.adminMfa = false; other.state.member.status = "rejected";
+  await redirects(() => other.auth.requireAdmin(), "/medlem");
+});
 
 test("login sends personal admins to MFA and household admins to member area", async () => {
   const { state, login } = fixture();

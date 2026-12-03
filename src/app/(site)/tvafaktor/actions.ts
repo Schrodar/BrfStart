@@ -2,7 +2,8 @@
 
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
-import { reserveRateLimit, rateLimitMessage } from "@/lib/rate-limit";
+import { reserveAttempt } from "@/lib/rate-limit";
+import { isEnabled } from "@/lib/site-settings";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 export interface MfaSetupState {
@@ -14,16 +15,17 @@ export interface MfaSetupState {
 export interface MfaState { error?: string }
 
 /** Varje Server Action kontrollerar identitet och effektiv roll på nytt.
- * Sessionen behöver ännu inte ha AAL2 för att få slutföra sin andra faktor. */
+ * Sessionen behöver ännu inte ha AAL2 för att få slutföra sin andra faktor.
+ * Utan strömbrytaren Tvåfaktor för styrelsen finns inget att slutföra här. */
 async function requireMfaCandidate() {
   const user = await getCurrentUser();
   if (!user) redirect("/logga-in");
   if (user.role !== "admin" || user.status !== "approved") redirect("/medlem");
+  if (!(await isEnabled("adminMfa"))) redirect("/admin");
+  return user;
 }
 
 export async function prepareMfaAction(): Promise<MfaSetupState> {
-  const limit = await reserveRateLimit("mfa");
-  if (!limit.allowed) return { error: rateLimitMessage(limit) };
   await requireMfaCandidate();
   try {
     const supabase = await createSupabaseServerClient();
@@ -64,26 +66,34 @@ export async function verifyMfaAction(_prev: MfaState, formData: FormData): Prom
   if (!factorId || factorId.length > 128 || !/^\d{6}$/.test(code)) {
     return { error: "Välj faktor och skriv den sexsiffriga koden." };
   }
-  const limit = await reserveRateLimit("mfa");
-  if (!limit.allowed) return { error: rateLimitMessage(limit) };
-  await requireMfaCandidate();
+  const user = await requireMfaCandidate();
+  // Räknas på kontot. Bara en kod som prövats och var fel får räknas – annars
+  // lämnas försöket tillbaka.
+  const attempt = await reserveAttempt("mfa", user.id);
+  if (!attempt.allowed) return { error: attempt.message };
   try {
     const supabase = await createSupabaseServerClient();
     const { data: factors, error: factorError } = await supabase.auth.mfa.listFactors();
-    if (factorError || !factors) return { error: "Kunde inte kontrollera kontots faktorer." };
+    if (factorError || !factors) {
+      attempt.refund();
+      return { error: "Kunde inte kontrollera kontots faktorer." };
+    }
     const selected = factors.all.find((factor) => factor.id === factorId && factor.factor_type === "totp");
     const hasVerifiedFactor = factors.all.some((factor) => factor.status === "verified");
     if (!selected || (hasVerifiedFactor && selected.status !== "verified")) {
+      attempt.refund();
       return { error: "Faktorn är inte tillgänglig. Förbered tvåfaktor igen." };
     }
     const { error } = await supabase.auth.mfa.challengeAndVerify({ factorId, code });
     if (error) return { error: "Koden kunde inte verifieras. Kontrollera koden och försök igen." };
+    attempt.refund();
     // Kontrollera den NYA sessionen, inte en cachad nivå från sidvisningen.
     const { data: level, error: levelError } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
     if (levelError || level?.currentLevel !== "aal2" || level.nextLevel !== "aal2") {
       return { error: "Tvåfaktor är inte slutförd. Försök igen." };
     }
   } catch {
+    // Oklart om koden hann prövas, så försöket räknas.
     return { error: "Tvåfaktortjänsten kunde inte nås. Försök igen." };
   }
   redirect("/admin");

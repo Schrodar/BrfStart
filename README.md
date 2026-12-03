@@ -74,7 +74,7 @@ godkännande.
   lägenhetens konto skapas. Sedan loggar man in med **lägenhetsnummer och
   lösenord**. Koden gäller **en gång i 14 dagar** och förbrukas atomiskt före
   kontoändringen. Den återöppnas inte efter ett Auth-/databasfel; JnM behöver
-  först kontrollera utfallet. Alla försök omfattas av delad rate limiting.
+  först kontrollera utfallet. Koden går inte att gissa och spärras därför inte.
 - **Tappad kod eller glömt lösenord:** JnM kontrollerar mottagaren och utfärdar
   en ny engångskod på lägenhetens sida eller under Konton. Den gamla slutar
   gälla och det nya brevet går genom föreningens kontrollerade distributionsväg.
@@ -83,11 +83,17 @@ godkännande.
   koden slutar gälla. JnM gör det på lägenhetens sida och skriver ut köparens
   brev. Styrelsens "Försäljningen är klar" under Till salu gör samma sak, och
   köparens brev kommer sedan från JnM.
-- **Styrelsen** använder personliga konton med e-post och obligatorisk
-  **tvåfaktor (AAL2)**. `/tvafaktor` ger registrering, kodkontroll och
-  avbryt/utloggning. Hushållskonton kan inte längre få adminbehörighet; gamla
-  adminrader behålls men ger endast medlemsåtkomst. Ordna en personlig
-  inbjudan och kontrollera MFA innan den gamla rollen tas bort under Konton.
+- **Styrelsen** använder personliga konton med e-post. Hushållskonton kan inte
+  längre få adminbehörighet; gamla adminrader behålls men ger endast
+  medlemsåtkomst. Ordna en personlig inbjudan och kontrollera inloggningen
+  innan den gamla rollen tas bort under Konton.
+- **Tvåfaktor för styrelsen** är en strömbrytare (`adminMfa`), avslagen som
+  standard. JnM slår på den per förening i plattformspanelen. Då krävs en kod
+  från en autentiseringsapp (AAL2) före adminpanelen och styrelsens dokument,
+  och `/tvafaktor` ger registrering, kodkontroll och avbryt/utloggning.
+- **Spärr:** inloggning och tvåfaktor tillåter 10 respektive 5 misslyckade
+  försök per konto och kvart. Lyckade försök räknas inte. Räknarna ligger i
+  appens minne, se [spärren](docs/rate-limiting.md).
 - **Ny personlig admin:** JnM verifierar personen och bjuder in från JnM-panelen
   eller med följande reservkommando, som inte ska köras utan identitetskontroll:
 
@@ -96,9 +102,10 @@ godkännande.
   ```
 
   Skriptet skriver ut en engångslänk till föreningens `/aktivera`. Där väljer
-  personen sitt lösenord, och först då skapas kontot och admin-raden. MFA
-  krävs sedan före adminåtkomst. För en befintlig personlig admin används
-  `--reset` efter identitetskontroll. Lösenordsåterställning tar aldrig bort MFA.
+  personen sitt lösenord, och först då skapas kontot och admin-raden. Med
+  strömbrytaren för tvåfaktor krävs sedan MFA före adminåtkomst. För en
+  befintlig personlig admin används `--reset` efter identitetskontroll.
+  Lösenordsåterställning tar aldrig bort MFA.
 
 Se [införande, återställning och testmiljökontroller](docs/auth-security-rollout.md)
 för övergången, gamla brev, sessioners kvarvarande JWT-livslängd och manuella steg.
@@ -172,6 +179,7 @@ Brytarna och standardvärdena per typ står i
 | `brokerPage` | För mäklare | på | av |
 | `keyFigures` | Bostadsrätternas nyckeltal | på | av |
 | `faq` | Vanliga frågor | på | på |
+| `adminMfa` | Tvåfaktor för styrelsen: kod från autentiseringsapp före adminpanelen | av | av |
 
 **Typen och brytarna ändras av JnM i plattformspanelen** (JohanIt, föreningens
 sida). Admin, Mina sidor och tavlornas API följer ändringen direkt. De publika
@@ -279,7 +287,7 @@ satt till *Docker BuildKit secrets*. Coolify skickar då varje byggvariabel som
 BuildKit-secret med variabelns namn som id, och Dockerfilen monterar dem i
 byggsteget. `DATABASE_URL` får aldrig gå som vanligt build-argument, och
 bygget stoppar om den saknas som secret. Hemligheter som bara behövs vid
-körning (`SUPABASE_SERVICE_ROLE_KEY`, Redis- och Resend-nycklarna) ska inte
+körning (`SUPABASE_SERVICE_ROLE_KEY` och Resend-nyckeln) ska inte
 vara tillgängliga vid bygget. De publika sidorna
 förrenderas med föreningens data, så bygget läser databasen, och `NEXT_PUBLIC_*`
 bakas in i klientkoden – ändras de krävs ett nytt bygge, inte bara omstart.
@@ -319,7 +327,8 @@ applikationens *Resource Limits*.
 - Nyheter, dokument, styrelse/valberedning, föreningsfakta, sidtexter
 - Felanmälningar (status, svar till anmälaren, mötesläge)
 - Till salu (annonser och annonsrätt) och trapphustavlor
-- Konton: personliga styrelseadmins med MFA och övergång från äldre hushållsroller
+- Konton: personliga styrelseadmins (med MFA när strömbrytaren är på) och
+  övergång från äldre hushållsroller
 - Vanliga frågor: frågor och svar, utkast, kategorier, ordning med dra och
   släpp, förhandsgranskning (se nedan)
 
@@ -439,8 +448,9 @@ npm run users:prune     # ta bort inloggningar som inte hör till någon föreni
 
 Säkerhetsändringarna kräver inga databasmigreringar. Se
 [överlämning och driftsordning](docs/security-handover-2026-12-03.md) innan
-produktionsväxling. Redis och personlig admin-MFA måste vara förberedda enligt
-instruktionerna; lokal verifiering är inte verifierad produktion.
+produktionsväxling. Styrelsens admins behöver personliga konton innan
+växlingen; lokal verifiering är inte verifierad produktion. Redis behövs inte
+längre, se [spärren](docs/rate-limiting.md).
 
 Windows har en projektlokal Node **22.23.5**, verifierad mot officiell SHA256.
 Systemets Node/PATH ändras inte. På en ny dator körs bootstrap först:

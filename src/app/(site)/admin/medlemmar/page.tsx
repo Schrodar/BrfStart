@@ -57,6 +57,7 @@ export default async function AccountsPage({ searchParams }: Props) {
     getSiteSettings(),
   ]);
   const { kind, terms } = settings;
+  const withMfa = settings.features.adminMfa ? " med tvåfaktor" : "";
   const sender: LetterSender = {
     name: profile.name,
     contactEmail: profile.contactEmail,
@@ -68,8 +69,8 @@ export default async function AccountsPage({ searchParams }: Props) {
         title="Konton"
         description={
           support
-            ? `Styrelsens personliga konton med tvåfaktor och ${terms.unitsDefinite}s engångskoder. Verifiera mottagaren innan en återställning eller ett nytt brev utfärdas.`
-            : "Styrelsens admins använder personliga konton med tvåfaktor. Kontakta JnM för inbjudan eller återställning efter identitetskontroll. Hushållskonton får inte adminbehörighet."
+            ? `Styrelsens personliga konton${withMfa} och ${terms.unitsDefinite}s engångskoder. Verifiera mottagaren innan en återställning eller ett nytt brev utfärdas.`
+            : `Styrelsens admins använder personliga konton${withMfa}. Kontakta JnM för inbjudan eller återställning efter identitetskontroll. Hushållskonton får inte adminbehörighet.`
         }
       />
 
@@ -80,7 +81,11 @@ export default async function AccountsPage({ searchParams }: Props) {
         {admins.length === 0 ? (
           <EmptyState
             title="Inga admins ännu"
-            description="Kontakta JnM för en personlig inbjudan. Den nya administratören registrerar tvåfaktor före åtkomst."
+            description={
+              settings.features.adminMfa
+                ? "Kontakta JnM för en personlig inbjudan. Den nya administratören registrerar tvåfaktor före åtkomst."
+                : "Kontakta JnM för en personlig inbjudan."
+            }
           />
         ) : (
           <AdminTable admins={admins} currentUserId={user.id} terms={terms} />

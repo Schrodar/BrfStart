@@ -3,7 +3,8 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getActivation, redeemAccessCode, redeemInvitation } from "@/lib/data";
-import { reserveRateLimit, rateLimitMessage } from "@/lib/rate-limit";
+import { reserveAttempt } from "@/lib/rate-limit";
+import { isEnabled } from "@/lib/site-settings";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 export interface ActivateState {
@@ -51,8 +52,7 @@ export async function activateAction(
     return { error: base.error.issues[0]?.message ?? "Ogiltiga uppgifter." };
   }
 
-  const limit = await reserveRateLimit("activation-invitation");
-  if (!limit.allowed) return { error: rateLimitMessage(limit) };
+  // Länken går inte att gissa, så själva inlösen spärras inte.
   const activation = await getActivation(base.data.token);
   if (!activation) return { error: INVALID };
 
@@ -69,9 +69,18 @@ export async function activateAction(
   }
   const { password } = parsedPassword.data;
 
+  // Ett befintligt konto bekräftas med sitt lösenord. Det prövas som en
+  // inloggning och delar inloggningens gräns för kontot.
+  const attempt =
+    activation.mode === "verify"
+      ? await reserveAttempt("login", activation.invitation.email)
+      : null;
+  if (attempt && !attempt.allowed) return { error: attempt.message };
+
   const { token, fullName, apartment } = base.data;
   const result = await redeemInvitation(token, { fullName, apartment, password });
   if (!result.ok) return { error: result.error };
+  attempt?.refund();
 
   const supabase = await createSupabaseServerClient();
   const { error } = await supabase.auth.signInWithPassword({
@@ -82,7 +91,8 @@ export async function activateAction(
   // personen logga in själv med lösenordet.
   if (error) redirect("/logga-in");
 
-  redirect(result.role === "admin" ? "/tvafaktor" : "/medlem");
+  if (result.role !== "admin") redirect("/medlem");
+  redirect((await isEnabled("adminMfa")) ? "/tvafaktor" : "/admin");
 }
 
 // ---------------------------------------------------------------------------
@@ -117,9 +127,7 @@ export async function activateWithCodeAction(
     return { error: parsed.error.issues[0]?.message ?? "Kontrollera formuläret." };
   }
 
-  const limit = await reserveRateLimit("activation-code");
-  if (!limit.allowed) return { error: rateLimitMessage(limit) };
-
+  // Koden är 12 slumpade tecken och går inte att gissa, så den spärras inte.
   const { code, password } = parsed.data;
   const result = await redeemAccessCode(code, password);
   if (!result.ok) {

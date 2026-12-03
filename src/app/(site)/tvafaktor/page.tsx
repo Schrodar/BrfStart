@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { getCurrentUser, hasAdminMfa } from "@/lib/auth";
+import { adminMfaSatisfied, getCurrentUser } from "@/lib/auth";
 import { Card, CardBody, Container, Section } from "@/components/ui";
 import { MfaForm } from "./mfa-form";
 
@@ -14,7 +14,8 @@ export default async function MfaPage() {
   if (!user) redirect("/logga-in");
   if (user.status !== "approved") redirect("/logga-in");
   if (user.role !== "admin") redirect("/medlem");
-  if (await hasAdminMfa()) redirect("/admin");
+  // Klart här när tvåfaktorn är gjord – eller när föreningen inte kräver den.
+  if (await adminMfaSatisfied()) redirect("/admin");
   return (
     <Section>
       <Container className="max-w-md">

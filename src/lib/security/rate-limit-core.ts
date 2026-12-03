@@ -1,58 +1,52 @@
 import { createHash } from "node:crypto";
 import { isIP } from "node:net";
 
-export type RateLimitResult =
-  | { allowed: true }
-  | { allowed: false; reason: "limited" | "unavailable"; retryAfterSeconds: number };
-
-type Policy = { perVisitor: number; total: number; windowMs: number };
-type Environment = {
-  NODE_ENV?: string;
-  RATE_LIMIT_REDIS_REST_URL?: string;
-  RATE_LIMIT_REDIS_REST_TOKEN?: string;
-  TRUSTED_CLIENT_IP_HEADER?: string;
-  RATE_LIMIT_DEV_MEMORY_FALLBACK?: string;
-};
-
 /**
- * One EVAL checks and reserves BOTH counters. No work starts on a separate
- * check-then-increment, and denied requests never create visitor keys.
- * All KEYS share a Redis Cluster hash tag. ARGV contains only fixed policy.
+ * Spärr mot gissade lösenord och tvåfaktorkoder.
+ *
+ * Räknarna ligger i appens minne. Det räcker eftersom varje förenings sajt
+ * körs som en enda container. En omstart nollställer räknarna, och det kan en
+ * angripare inte styra. Körs en sajt någon gång i flera containrar samtidigt
+ * behövs ett delat lager i stället, se docs/rate-limiting.md.
+ *
+ * Ett försök reserveras innan lösenordet eller koden prövas, så att samtidiga
+ * anrop inte kan slinka förbi gränsen. Lyckas försöket lämnas det tillbaka
+ * (refundAttempt). Kvar blir bara de misslyckade.
  */
-export const RATE_LIMIT_LUA = `
-local window = tonumber(ARGV[1])
-local retry = 0
-for i, key in ipairs(KEYS) do
-  local raw = redis.call('GET', key)
-  if raw then
-    local count = tonumber(raw)
-    local ttl = redis.call('PTTL', key)
-    if not count or count < 0 or count ~= math.floor(count) or ttl < 0 then
-      return {-1, 0}
-    end
-    if count >= tonumber(ARGV[i + 1]) then
-      retry = math.max(retry, math.max(ttl, 1))
-    end
-  end
-end
-if retry > 0 then return {0, retry} end
-for _, key in ipairs(KEYS) do
-  local count = redis.call('INCR', key)
-  if count == 1 then redis.call('PEXPIRE', key, window) end
-end
-return {1, 0}
-`;
 
-const unavailable = (): RateLimitResult => ({
-  allowed: false,
-  reason: "unavailable",
-  retryAfterSeconds: 60,
-});
+export interface AttemptPolicy {
+  /** Misslyckade försök per konto inom fönstret. */
+  perAccount: number;
+  /** Misslyckade försök per besökare inom fönstret. Gäller bara med betrodd IP-header. */
+  perVisitor: number;
+  /** Fönstret börjar vid räknarens första försök och flyttas inte av nekade försök. */
+  windowMs: number;
+}
+
+export type ReserveResult =
+  | { allowed: true; keys: string[] }
+  | { allowed: false; retryAfterSeconds: number };
+
+type Counter = { count: number; expiresAt: number };
+
+/** Taket för antalet räknare i minnet. Normalt finns bara några få. */
+export const MAX_COUNTERS = 10_000;
 
 /**
- * Opt-in only: the trusted edge must REMOVE the incoming header and SET one
- * address, and direct access to the app must be blocked. Never trust an XFF
- * chain or fall back to another client-supplied header.
+ * Räknarna hänger på globalThis, så att alla kopior av modulen i processen
+ * delar dem – även om Next skulle ladda modulen mer än en gång.
+ */
+const STORE = Symbol.for("brfstart.attempt-counters");
+
+function counters(): Map<string, Counter> {
+  const holder = globalThis as unknown as Record<symbol, Map<string, Counter> | undefined>;
+  return (holder[STORE] ??= new Map());
+}
+
+/**
+ * Valfritt: en betrodd proxy RADERAR besökarens inkommande header och SÄTTER en
+ * enda adress, och direkt åtkomst till appen är blockerad. Lita aldrig på en
+ * XFF-kedja och fall aldrig tillbaka på en annan header från klienten.
  */
 export function clientIdentity(
   requestHeaders: Pick<Headers, "get">,
@@ -64,8 +58,8 @@ export function clientIdentity(
   const kind = isIP(raw);
   if (kind === 4) return raw;
   if (kind !== 6) return "unknown";
-  // Canonical compression prevents alternate spellings from making buckets.
-  // IPv4-mapped IPv6 shares its IPv4 bucket.
+  // Kanonisk form, så att olika stavningar inte blir olika räknare.
+  // IPv4-mappad IPv6 delar räknare med sin IPv4-adress.
   const canonical = new URL(`http://[${raw}]/`).hostname.slice(1, -1);
   const mapped = /^::ffff:([a-f0-9]{1,4}):([a-f0-9]{1,4})$/.exec(canonical);
   if (!mapped) return canonical;
@@ -75,83 +69,80 @@ export function clientIdentity(
 }
 
 const digest = (value: string) => createHash("sha256").update(value).digest("hex");
-const devCounters = new Map<string, { count: number; expiresAt: number }>();
-const MAX_DEV_KEYS = 5_000;
 
-function reserveDevelopment(keys: string[], limits: number[], windowMs: number): RateLimitResult {
-  const now = Date.now();
-  for (const [key, counter] of devCounters) {
-    if (counter.expiresAt <= now) devCounters.delete(key);
-  }
-  let retryMs = 0;
-  keys.forEach((key, index) => {
-    const counter = devCounters.get(key);
-    if (counter && counter.count >= limits[index]) retryMs = Math.max(retryMs, counter.expiresAt - now);
-  });
-  if (retryMs) return { allowed: false, reason: "limited", retryAfterSeconds: Math.ceil(retryMs / 1000) };
-  if (devCounters.size + keys.filter((key) => !devCounters.has(key)).length > MAX_DEV_KEYS) return unavailable();
-  keys.forEach((key) => {
-    const counter = devCounters.get(key) ?? { count: 0, expiresAt: now + windowMs };
-    counter.count++;
-    devCounters.set(key, counter);
-  });
-  return { allowed: true };
+function validPolicy(scope: string, policy: AttemptPolicy): boolean {
+  return /^[a-z0-9][a-z0-9-]{0,47}$/.test(scope) && Boolean(policy)
+    && Number.isSafeInteger(policy.perAccount) && policy.perAccount >= 1
+    && Number.isSafeInteger(policy.perVisitor) && policy.perVisitor >= 1
+    && Number.isSafeInteger(policy.windowMs) && policy.windowMs >= 1_000 && policy.windowMs <= 86_400_000;
 }
 
-export async function reserveSharedRateLimit({
-  namespace, scope, policy, requestHeaders, env, fetchImpl = fetch,
-}: {
-  namespace: string;
-  scope: string;
-  policy: Policy;
-  requestHeaders: Pick<Headers, "get">;
-  env: Environment;
-  fetchImpl?: typeof fetch;
-}): Promise<RateLimitResult> {
-  // These values come from server code/configuration, never action arguments.
-  if (!/^[a-z0-9][a-z0-9:_-]{0,95}$/i.test(namespace) ||
-      !/^[a-z0-9][a-z0-9-]{0,47}$/.test(scope) || !policy ||
-      !Number.isSafeInteger(policy.perVisitor) || policy.perVisitor < 1 ||
-      !Number.isSafeInteger(policy.total) || policy.total < policy.perVisitor || policy.total > 10_000 ||
-      !Number.isSafeInteger(policy.windowMs) || policy.windowMs < 1_000 || policy.windowMs > 86_400_000) {
-    return unavailable();
-  }
-  const base = `rl:v1:{${digest(namespace)}}:${scope}`;
-  const keys = [`${base}:all`, `${base}:visitor:${digest(clientIdentity(requestHeaders, env.TRUSTED_CLIENT_IP_HEADER))}`];
-  const limits = [policy.total, policy.perVisitor];
-  const endpoint = env.RATE_LIMIT_REDIS_REST_URL;
-  const token = env.RATE_LIMIT_REDIS_REST_TOKEN;
+/**
+ * Fullt även efter att utgångna räknare rensats: någon fyller minnet med
+ * påhittade konton. Då slängs de räknare som har minst försök, så att ett
+ * konto som verkligen angrips behåller sin räknare.
+ */
+function makeRoom(store: Map<string, Counter>, needed: number, now: number): void {
+  if (store.size + needed <= MAX_COUNTERS) return;
+  for (const [key, counter] of store) if (counter.expiresAt <= now) store.delete(key);
+  if (store.size + needed <= MAX_COUNTERS) return;
+  const keep = Math.floor(MAX_COUNTERS * 0.75);
+  const lowestFirst = [...store].sort(([, a], [, b]) => a.count - b.count || a.expiresAt - b.expiresAt);
+  for (const [key] of lowestFirst.slice(0, Math.max(0, store.size - keep))) store.delete(key);
+}
 
-  // Local-only opt-in. A configured but failing Redis NEVER silently switches
-  // backends, even in development.
-  if (!endpoint && !token && env.NODE_ENV === "development" && env.RATE_LIMIT_DEV_MEMORY_FALLBACK === "true") {
-    return reserveDevelopment(keys, limits, policy.windowMs);
-  }
-  if (!endpoint || !token || !token.trim() || /[\r\n]/.test(token)) return unavailable();
-  try {
-    const url = new URL(endpoint);
-    if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash || url.pathname !== "/") {
-      return unavailable();
+/**
+ * Reserverar ett försök. account är kontot som prövas (e-post eller id), null
+ * när inget konto hittades. visitor kommer från clientIdentity(). En okänd
+ * besökare får ingen egen räknare – annars skulle alla besökare dela en.
+ * Nycklarna innehåller bara hashar, aldrig e-post eller IP i klartext.
+ */
+export function reserveAttempt({ scope, account, visitor, policy }: {
+  scope: string;
+  account: string | null;
+  visitor: string;
+  policy: AttemptPolicy;
+}): ReserveResult {
+  // Värdena kommer från serverns kod, aldrig från formuläret.
+  if (!validPolicy(scope, policy)) throw new Error("Ogiltig spärrpolicy.");
+
+  const subjects: [key: string, limit: number][] = [];
+  const normalized = account?.trim().toLowerCase();
+  if (normalized) subjects.push([`${scope}:account:${digest(normalized)}`, policy.perAccount]);
+  if (visitor !== "unknown") subjects.push([`${scope}:visitor:${digest(visitor)}`, policy.perVisitor]);
+
+  const store = counters();
+  const now = Date.now();
+  let retryMs = 0;
+  for (const [key, limit] of subjects) {
+    const counter = store.get(key);
+    if (!counter) continue;
+    if (counter.expiresAt <= now) {
+      store.delete(key);
+      continue;
     }
-    const response = await fetchImpl(url, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-      body: JSON.stringify(["EVAL", RATE_LIMIT_LUA, keys.length, ...keys, policy.windowMs, ...limits]),
-      cache: "no-store",
-      redirect: "error",
-      signal: AbortSignal.timeout(2_000),
-    });
-    if (!response.ok) return unavailable();
-    const payload: unknown = await response.json();
-    if (!payload || typeof payload !== "object" || !("result" in payload) || "error" in payload) return unavailable();
-    const result = payload.result;
-    if (!Array.isArray(result) || result.length !== 2 || !Number.isSafeInteger(result[1])) return unavailable();
-    if (result[0] === 1 && result[1] === 0) return { allowed: true };
-    if (result[0] === 0 && result[1] > 0 && result[1] <= policy.windowMs) {
-      return { allowed: false, reason: "limited", retryAfterSeconds: Math.ceil(result[1] / 1000) };
-    }
-  } catch {
-    // Fail closed; do not log IP, URL or credentials, or retry a possible slot.
+    if (counter.count >= limit) retryMs = Math.max(retryMs, counter.expiresAt - now);
   }
-  return unavailable();
+  // Nekade försök räknas inte och flyttar inte fönstret.
+  if (retryMs > 0) return { allowed: false, retryAfterSeconds: Math.ceil(retryMs / 1000) };
+
+  makeRoom(store, subjects.filter(([key]) => !store.has(key)).length, now);
+  for (const [key] of subjects) {
+    const counter = store.get(key);
+    if (counter) counter.count++;
+    else store.set(key, { count: 1, expiresAt: now + policy.windowMs });
+  }
+  return { allowed: true, keys: subjects.map(([key]) => key) };
+}
+
+/** Lämnar tillbaka ett reserverat försök som lyckades. */
+export function refundAttempt(keys: readonly string[]): void {
+  const store = counters();
+  const now = Date.now();
+  for (const key of keys) {
+    const counter = store.get(key);
+    if (!counter) continue;
+    if (counter.expiresAt <= now || counter.count <= 1) store.delete(key);
+    else counter.count--;
+  }
 }

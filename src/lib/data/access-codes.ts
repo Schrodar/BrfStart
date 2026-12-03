@@ -156,7 +156,7 @@ export type RedeemCodeResult =
 const WRONG_CODE =
   "Koden är ogiltig, använd eller äldre än 14 dagar. Be styrelsen kontakta JnM om ett nytt brev.";
 const FAILED = "Aktiveringen kunde inte slutföras. Koden är förbrukad av säkerhetsskäl. Kontakta styrelsen så att JnM kan kontrollera kontot och utfärda ett nytt brev.";
-const ADMIN_RECOVERY = "Kontot måste återställas av JnM efter identitetskontroll. Styrelseadmin använder ett personligt konto med tvåfaktor, inte hushållets kod.";
+const ADMIN_RECOVERY = "Kontot måste återställas av JnM efter identitetskontroll. Styrelseadmin använder ett personligt konto, inte hushållets kod.";
 
 /**
  * Löser in lägenhetens kod: skapar lägenhetens konto, eller ger det en ny

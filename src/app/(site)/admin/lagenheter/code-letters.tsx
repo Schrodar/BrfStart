@@ -269,7 +269,7 @@ function Letter({
               på <strong>{sender.contactEmail}</strong>
             </>
           ) : null}
-          . Efter kontroll av mottagaren utfärdar JnM ett nytt brev. Styrelseadmin använder personlig e-post och tvåfaktor och återställs separat.
+          . Efter kontroll av mottagaren utfärdar JnM ett nytt brev. Styrelseadmin använder personlig e-post och återställs separat.
         </li>
         <li>
           Säljer ni {terms.unitDefinite} får köparen en ny kod, och den här slutar gälla.

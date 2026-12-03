@@ -19,32 +19,36 @@ En lokal testkörning är inte ett bevis på att den körande containern använd
 - Hushållskonton kan inte längre upphöjas till admin. Äldre rader med adminroll
   lämnas kvar i databasen, men får effektivt endast medlemsbehörighet. Det gäller
   även `/api/me`, serveråtgärder och åtkomst till styrelsedokument.
-- Styrelseadmin använder personlig e-post och MFA. Servern verifierar
-  Supabase-användaren, godkänd medlemsstatus, effektiv personlig adminroll,
-  aktuell AAL2-session och att en verifierad faktor fortfarande finns hos Auth.
-  AAL1 ger ingen adminåtkomst. En giltig supportsession hanteras som tidigare
-  separat och markerar skrivningar för supportloggen.
-- `/tvafaktor` ger registrering av TOTP, val av redan verifierad TOTP-faktor,
-  kodkontroll, felmeddelanden och avbryt/utloggning. Verifierade faktorer tas
-  aldrig bort efter enbart lösenordsinloggning. En redan verifierad faktor av
-  annan typ hänvisas till JnM; denna UI stödjer TOTP.
-- Login, aktivering och MFA reserverar ett delat rate-limit-försök före
-  databas-/Auth-arbete. Saknad eller otillgänglig limiter stoppar försöket.
-  Driftsätt därför den dokumenterade limiterkonfigurationen samtidigt med koden.
+- Styrelseadmin använder personlig e-post. Servern verifierar
+  Supabase-användaren, godkänd medlemsstatus och effektiv personlig adminroll.
+  En giltig supportsession hanteras som tidigare separat och markerar
+  skrivningar för supportloggen.
+- **Ändrat 4 december 2026:** MFA för styrelsen är strömbrytaren `adminMfa`,
+  avslagen som standard. Med brytaren på kräver servern dessutom aktuell
+  AAL2-session och att en verifierad faktor fortfarande finns hos Auth; AAL1 ger
+  då ingen adminåtkomst och inga styrelsedokument.
+- `/tvafaktor` (med brytaren på) ger registrering av TOTP, val av redan
+  verifierad TOTP-faktor, kodkontroll, felmeddelanden och avbryt/utloggning.
+  Verifierade faktorer tas aldrig bort efter enbart lösenordsinloggning. En
+  redan verifierad faktor av annan typ hänvisas till JnM; denna UI stödjer TOTP.
+- **Ändrat 4 december 2026:** inloggning, bekräftelse av befintligt konto vid
+  inbjudan och MFA-koden räknar misslyckade försök per konto i appens minne,
+  se [spärren](rate-limiting.md). Ingen Redis eller annan konfiguration krävs.
+  Brevets kod och inbjudningslänken går inte att gissa och spärras inte.
 
 ## Manuellt före produktionsväxling
 
-1. Konfigurera delad rate limiting enligt projektets `.env.example` och
-   driftsinstruktioner. Kontrollera betrodd proxy/IP-header. Lämna aldrig
-   utvecklingsundantag för minnesräknare påslagna i produktion.
-2. Bekräfta i rätt Supabase-projekt att TOTP enrollment och verifiering är
-   aktiverade. Testa först med ett separat testkonto i testmiljön.
+1. Spärren behöver ingen konfiguration. Sätt `TRUSTED_CLIENT_IP_HEADER` först
+   när den betrodda proxyn är kontrollerad, se [spärren](rate-limiting.md).
+2. Ska en förening ha tvåfaktor: bekräfta i rätt Supabase-projekt att TOTP
+   enrollment och verifiering är aktiverade, testa med ett separat testkonto i
+   testmiljön och slå sedan på `adminMfa` för föreningen i plattformspanelen.
 3. Inventera äldre hushållsadmins via Konton/supportläget. För varje berörd
    ledamot: verifiera identitet och personlig e-post via en sedan tidigare känd
    kontaktväg. Låt JnM bjuda in personen till rätt förening med personlig e-post.
    Ett hushållskonto på `konto.invalid` är inte en personlig adress.
-4. Säkerställ att minst en behörig personlig admin kan genomföra MFA i
-   testmiljön och att JnM:s ordinarie supportväg fungerar. Den nya koden ger
+4. Säkerställ att minst en behörig personlig admin kan logga in (och genomföra
+   MFA, om brytaren är på) i testmiljön och att JnM:s ordinarie supportväg fungerar. Den nya koden ger
    gamla hushållsadmins enbart medlemsåtkomst direkt vid driftsättning; ingen
    databasuppdatering krävs för detta.
 5. Efter att den personliga inloggningen fungerar kan en behörig admin eller
@@ -136,8 +140,9 @@ I testmiljön behöver en operatör dessutom kontrollera:
   Avstängt medlemskap och gammal hushållsadminroll ger aldrig adminåtkomst.
 - Personlig lösenordsåterställning behåller befintlig MFA och kräver den på nytt.
   Supportsession kan öppnas och avslutas med bibehållen loggning.
-- Limiterfel ger ett användbart fel och inga kontoändringar. Flera containrar
-  delar samma räknare och rätt namespace; spoofade IP-headers ger ingen bypass.
+- Elva fel lösenord i rad på samma konto ger spärrmeddelandet utan
+  kontoändringar, medan andra konton kan logga in. Med betrodd IP-header:
+  spoofade headers ger ingen bypass.
 - Efter Dockerombyggnad och driftsättning: kontrollera rätt image/revision,
   körande beroendeversioner och ovanstående grundflöden igen. Ingen del av detta
   ska rapporteras som verifierad produktion förrän det faktiskt kontrollerats.

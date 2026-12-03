@@ -23,6 +23,7 @@ import {
 import { markSupportRequest } from "@/lib/support-log";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { effectiveRole } from "@/lib/account-policy";
+import { isEnabled } from "@/lib/site-settings";
 
 /** Inloggad användare (Supabase-session + Member-profil). Null om utloggad. */
 export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
@@ -75,6 +76,16 @@ export const hasAdminMfa = cache(async (): Promise<boolean> => {
 });
 
 /**
+ * Uppfyller admin föreningens krav för adminpanelen? Med strömbrytaren
+ * Tvåfaktor för styrelsen (adminMfa) krävs en verifierad andra faktor,
+ * annars räcker inloggningen. Brytaren är avslagen som standard.
+ */
+export async function adminMfaSatisfied(): Promise<boolean> {
+  if (!(await isEnabled("adminMfa"))) return true;
+  return hasAdminMfa();
+}
+
+/**
  * Plattformsadmins pågående supportsession, om någon. Cachad per request, men
  * kontrollerad mot databasen varje gång – ett avslut slår därför igenom direkt,
  * även i en flik som redan står öppen.
@@ -113,7 +124,7 @@ function supportUser(session: ActiveSupportSession): CurrentUser {
 export async function requireAdmin(): Promise<CurrentUser> {
   const user = await getCurrentUser();
   if (user?.role === "admin" && user.status === "approved") {
-    if (!(await hasAdminMfa())) redirect("/tvafaktor");
+    if (!(await adminMfaSatisfied())) redirect("/tvafaktor");
     return user;
   }
 

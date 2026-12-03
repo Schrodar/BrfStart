@@ -1,28 +1,52 @@
 import "server-only";
 import { headers } from "next/headers";
-import { reserveSharedRateLimit, type RateLimitResult } from "./security/rate-limit-core";
+import {
+  clientIdentity,
+  refundAttempt,
+  reserveAttempt as reserve,
+  type AttemptPolicy,
+} from "./security/rate-limit-core";
 
 const QUARTER_HOUR = 15 * 60_000;
+
+/**
+ * Misslyckade försök som tillåts per kvart. Lyckade försök räknas inte, så
+ * en förening där många loggar in samtidigt spärras aldrig. Per besökare
+ * gäller bara när TRUSTED_CLIENT_IP_HEADER är satt; då delar alla konton på
+ * besökarens gräns, vilket stoppar den som provar ett lösenord mot många
+ * lägenheter.
+ */
 const POLICIES = {
-  login: { perVisitor: 10, total: 200, windowMs: QUARTER_HOUR },
-  "activation-code": { perVisitor: 10, total: 100, windowMs: QUARTER_HOUR },
-  "activation-invitation": { perVisitor: 10, total: 100, windowMs: QUARTER_HOUR },
-  mfa: { perVisitor: 10, total: 100, windowMs: QUARTER_HOUR },
-} as const;
+  login: { perAccount: 10, perVisitor: 30, windowMs: QUARTER_HOUR },
+  mfa: { perAccount: 5, perVisitor: 30, windowMs: QUARTER_HOUR },
+} as const satisfies Record<string, AttemptPolicy>;
 
-/** Reserverar ett försök före DB/auth-arbete. Alla försök räknas, även lyckade. */
-export async function reserveRateLimit(scope: keyof typeof POLICIES): Promise<RateLimitResult> {
-  return reserveSharedRateLimit({
-    namespace: process.env.RATE_LIMIT_NAMESPACE ?? "",
-    scope,
-    policy: POLICIES[scope],
-    requestHeaders: await headers(),
-    env: process.env,
-  });
-}
+export type AttemptScope = keyof typeof POLICIES;
 
-export function rateLimitMessage(result: Extract<RateLimitResult, { allowed: false }>): string {
-  return result.reason === "limited"
-    ? "För många försök. Vänta en kvart och försök igen."
-    : "Det går inte att fortsätta just nu. Försök igen senare.";
+export type Attempt =
+  | { allowed: true; refund: () => void }
+  | { allowed: false; message: string };
+
+/**
+ * Reserverar ett försök innan lösenordet eller koden prövas. Anropa refund()
+ * när försöket lyckades eller när inget prövades – då räknas det inte.
+ *
+ * account är kontot som prövas: e-post vid inloggning, användarens id vid
+ * tvåfaktor. null när inget konto hittades; då räknas försöket bara på
+ * besökaren, om IP-headern är betrodd.
+ */
+export async function reserveAttempt(
+  scope: AttemptScope,
+  account: string | null,
+): Promise<Attempt> {
+  const visitor = clientIdentity(await headers(), process.env.TRUSTED_CLIENT_IP_HEADER);
+  const result = reserve({ scope, account, visitor, policy: POLICIES[scope] });
+  if (!result.allowed) {
+    const minutes = Math.max(1, Math.ceil(result.retryAfterSeconds / 60));
+    return {
+      allowed: false,
+      message: `För många misslyckade försök. Försök igen om ${minutes} ${minutes === 1 ? "minut" : "minuter"}.`,
+    };
+  }
+  return { allowed: true, refund: () => refundAttempt(result.keys) };
 }

@@ -8,7 +8,7 @@ import { getSiteSettings } from "@/lib/site-settings";
 import { safeNextPath } from "@/lib/utils";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { effectiveRole } from "@/lib/account-policy";
-import { reserveRateLimit, rateLimitMessage } from "@/lib/rate-limit";
+import { reserveAttempt } from "@/lib/rate-limit";
 
 export interface AuthState {
   error?: string;
@@ -38,9 +38,7 @@ export async function loginAction(
   _prev: AuthState,
   formData: FormData,
 ): Promise<AuthState> {
-  const limit = await reserveRateLimit("login");
-  if (!limit.allowed) return { error: rateLimitMessage(limit) };
-  const { terms } = await getSiteSettings();
+  const { terms, features } = await getSiteSettings();
   const WRONG_LOGIN = wrongLogin(terms);
   const parsed = loginSchema(terms).safeParse({
     identifier: formData.get("identifier"),
@@ -54,6 +52,11 @@ export async function loginAction(
   const email = identifier.includes("@")
     ? identifier
     : await getLoginEmailForApartment(identifier);
+
+  // Försöket räknas på kontot innan lösenordet prövas och lämnas tillbaka om
+  // det lyckas. Finns inget konto räknas det bara på besökaren.
+  const attempt = await reserveAttempt("login", email);
+  if (!attempt.allowed) return { error: attempt.message };
   if (!email) return { error: WRONG_LOGIN };
 
   const supabase = await createSupabaseServerClient();
@@ -64,6 +67,7 @@ export async function loginAction(
     }
     return { error: WRONG_LOGIN };
   }
+  attempt.refund();
 
   // Inloggningen är gemensam för alla föreningar i databasen, men profilen hör
   // till EN förening. Den som hamnat på fel förenings sida ska få veta det.
@@ -84,6 +88,9 @@ export async function loginAction(
 
   // Den som skickats hit från en skyddad sida ska tillbaka dit efter inloggningen.
   const next = safeNextPath(String(formData.get("next") ?? ""));
-  if (effectiveRole(member.email, member.role) === "admin") redirect("/tvafaktor");
+  if (effectiveRole(member.email, member.role) === "admin") {
+    // Med strömbrytaren Tvåfaktor för styrelsen kommer koden från appen först.
+    redirect(features.adminMfa ? "/tvafaktor" : next ?? "/admin");
+  }
   redirect(next ?? "/medlem");
 }

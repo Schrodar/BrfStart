@@ -70,6 +70,12 @@ export const FEATURES = {
     description: "Sidan Vanliga frågor, och Vanliga frågor i admin.",
     defaults: { brf: true, samfallighet: true },
   },
+  adminMfa: {
+    label: "Tvåfaktor för styrelsen",
+    description:
+      "Styrelsens admins anger en kod från en autentiseringsapp efter lösenordet innan adminpanelen öppnas.",
+    defaults: { brf: false, samfallighet: false },
+  },
 } as const satisfies Record<string, FeatureDefinition>;
 
 export type FeatureKey = keyof typeof FEATURES;

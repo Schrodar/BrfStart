@@ -6,6 +6,21 @@ schemaändring, produktionsskrivning eller verklig konto-/MFA-ändring har kört
 Andra pågående ändringar, bland annat BRF:s e-postarbete och rapportfiler,
 har bevarats. Git-arbetskopiorna är inte automatiskt incheckade eller pushade.
 
+## Ändrat efter överlämningen (4 december 2026, generiskBrfSida)
+
+Beslutat av JnM efter testutrullningen av testföreningen:
+
+- **Ingen Redis.** Spärren räknar misslyckade försök per konto i appens minne,
+  och lyckade försök lämnas tillbaka. Den tidigare spärren räknade alla
+  besökare som en utan betrodd IP-header, så en hel förening fick tio
+  inloggningar per kvart. Se [rate-limiting.md](rate-limiting.md).
+- **Tvåfaktor för styrelsen är en strömbrytare** (`adminMfa`), avslagen som
+  standard. Med den påslagen gäller kraven på AAL2 nedan oförändrade.
+- Brevets kod, inbjudningslänken och registreringen av tvåfaktor spärras inte;
+  de går inte att gissa.
+- Avsnitt 2 nedan och raderna om Redis gäller fortfarande JohanIt, vars
+  säkerhetsarbete inte är ändrat.
+
 ## Klart i kod
 
 - Next 16.4.6 och faktisk Sharp 0.35.6 behålls i båda projekten.
@@ -31,6 +46,9 @@ har bevarats. Git-arbetskopiorna är inte automatiskt incheckade eller pushade.
   Nästlade foton filtreras per förening. Avvisad dataskrivning städar den nya filen
   i både admin- och medlemsflödet. Uppladdningsgränserna 5 MiB/6mb är bevarade.
 - De tio tidigare lintfelen i BRF har åtgärdats utan att stänga av reglerna.
+- BRF:s /tvafaktor ingår nu också i src/proxy.ts så att sessionsförnyelse kan
+  skriva tillbaka auth-cookies på MFA-sidan. Riktad lint och ett nytt komplett
+  produktionsbygge inklusive TypeScript är godkända efter korrigeringen.
 
 ## Lokalt verifierat
 
@@ -52,6 +70,7 @@ Docker saknas lokalt: Linux-image, byggsecret och produktionscontainer återstå
 JohanIt har inget lintscript eller installerad ESLint; lint är inte godkänt där.
 Prismas varning om äldre package.json-konfiguration kvarstår, utan byggfel.
 HTTP-kontrollen gjorde endast GET-anrop på loopback och stängde sedan servrarna.
+Den gjordes före den sista kompletteringen av /tvafaktor i proxy-matchningen.
 Första försöket med åtta sekunders tidsgräns avbröts; slutkontrollen ovan klarade
 alla anrop med 25 sekunders tidsgräns. Ingen belastningsmätning har gjorts.
 
@@ -80,6 +99,9 @@ eller formulärtester mot kundkonton. Den befintliga e-handelsdemon ersätter in
 testföreningen. Ingen schemaändring behövs för denna säkerhetsuppdatering.
 
 ### 2. Konfigurera delad försöksbegränsning
+
+> Gäller sedan 4 december 2026 bara JohanIt. Föreningssajterna behöver ingen
+> Redis, se avsnittet "Ändrat efter överlämningen" ovan.
 
 Skapa eller välj en Upstash-kompatibel Redis REST-instans med HTTPS och stöd för
 EVAL, GET, PTTL, INCR och PEXPIRE. Använd en skrivbehörig server-token. Lägg i

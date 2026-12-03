@@ -22,6 +22,7 @@ export const config = {
     "/admin/:path*",
     "/medlem/:path*",
     "/logga-in",
+    "/tvafaktor",
     "/felanmalan",
     "/api/me",
     "/dokument/:id/ladda-ner",

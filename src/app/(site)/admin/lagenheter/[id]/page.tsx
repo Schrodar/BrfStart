@@ -35,7 +35,7 @@ function accountText(account: ApartmentAccount | null): string {
   }
   const activated = `Aktiverat ${formatDate(account.activatedAt)}.`;
   return account.isAdmin
-    ? `${activated} Äldre hushållskonto med lagrad adminroll, men endast medlemsåtkomst. Ordna ett personligt konto med tvåfaktor och ta sedan bort den gamla rollen under Konton.`
+    ? `${activated} Äldre hushållskonto med lagrad adminroll, men endast medlemsåtkomst. Ordna ett personligt konto och ta sedan bort den gamla rollen under Konton.`
     : activated;
 }
 

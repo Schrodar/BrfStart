@@ -5,7 +5,7 @@ import { useActionState } from "react";
 import { useFormStatus } from "react-dom";
 import { loginAction, type AuthState } from "@/lib/actions/auth";
 import { Button, Field, FormError, Input } from "@/components/ui";
-import { useTerms } from "@/components/site-settings-provider";
+import { useFeatures, useTerms } from "@/components/site-settings-provider";
 
 function SubmitButton() {
   const { pending } = useFormStatus();
@@ -19,6 +19,7 @@ function SubmitButton() {
 export function LoginForm({ next }: { next: string | null }) {
   const [state, action] = useActionState<AuthState, FormData>(loginAction, {});
   const terms = useTerms();
+  const { adminMfa } = useFeatures();
 
   return (
     <form action={action} className="space-y-5">
@@ -65,7 +66,10 @@ export function LoginForm({ next }: { next: string | null }) {
           </Link>
         </p>
         <p>Glömt lösenordet? Kontakta styrelsen. JnM kontrollerar mottagaren och utfärdar ett nytt engångsbrev för hushållet eller en personlig återställningslänk för styrelseadmin.</p>
-        <p>Styrelseadmin loggar in med personlig e-post och tvåfaktor. Hushållets konto öppnar bara Mina sidor.</p>
+        <p>
+          Styrelseadmin loggar in med personlig e-post{adminMfa ? " och tvåfaktor" : ""}.
+          Hushållets konto öppnar bara Mina sidor.
+        </p>
       </div>
     </form>
   );

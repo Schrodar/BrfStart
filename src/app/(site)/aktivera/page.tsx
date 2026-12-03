@@ -20,7 +20,7 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-function CodeActivation({ terms }: { terms: Terms }) {
+function CodeActivation({ terms, adminMfa }: { terms: Terms; adminMfa: boolean }) {
   return (
     <Section>
       <Container className="max-w-md">
@@ -40,7 +40,7 @@ function CodeActivation({ terms }: { terms: Terms }) {
           Koden kan användas en gång inom 14 dagar från att brevet skapades.
           Glömt lösenordet eller utgången kod? Kontakta styrelsen. JnM kontrollerar
           mottagaren och ger {terms.unitDefinite} ett nytt brev. Styrelseadmin får
-          en personlig återställningslänk och använder tvåfaktor.
+          en personlig återställningslänk{adminMfa ? " och använder tvåfaktor" : ""}.
         </p>
       </Container>
     </Section>
@@ -53,8 +53,8 @@ export default async function ActivatePage({
   searchParams: Promise<{ token?: string }>;
 }) {
   const { token = "" } = await searchParams;
-  const { terms } = await getSiteSettings();
-  if (!token) return <CodeActivation terms={terms} />;
+  const { terms, features } = await getSiteSettings();
+  if (!token) return <CodeActivation terms={terms} adminMfa={features.adminMfa} />;
 
   const activation = await getActivation(token);
   const invitation = activation?.invitation;
@@ -74,7 +74,9 @@ export default async function ActivatePage({
           <>
             <p className="mt-2 text-center text-sm text-muted">
               {invitation.role === "admin"
-                ? `Du har bjudits in som styrelseadmin med ett personligt konto. ${step} och bekräfta sedan tvåfaktor för att öppna adminpanelen.`
+                ? features.adminMfa
+                  ? `Du har bjudits in som styrelseadmin med ett personligt konto. ${step} och bekräfta sedan tvåfaktor för att öppna adminpanelen.`
+                  : `Du har bjudits in som styrelseadmin med ett personligt konto. ${step}, så kommer du direkt till adminpanelen.`
                 : `Du har bjudits in som ${terms.memberSingular}. ${step}, så kommer du direkt till Mina sidor.`}
             </p>
             <Card className="mt-6">

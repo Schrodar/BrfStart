@@ -4,7 +4,7 @@ import { cookies } from "next/headers";
 /**
  * Supabase-klient för Server Components och Server Actions. Läser/skriver
  * sessionen via Next-cookies. I rena Server Components kan cookies inte skrivas
- * – då sköter middleware (src/middleware.ts) uppdateringen istället.
+ * – då sköter Next-proxyn (src/proxy.ts) uppdateringen istället.
  */
 export async function createSupabaseServerClient() {
   const cookieStore = await cookies();
