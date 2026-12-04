@@ -18,8 +18,9 @@ Beslutat av JnM efter testutrullningen av testföreningen:
   standard. Med den påslagen gäller kraven på AAL2 nedan oförändrade.
 - Brevets kod, inbjudningslänken och registreringen av tvåfaktor spärras inte;
   de går inte att gissa.
-- Avsnitt 2 nedan och raderna om Redis gäller fortfarande JohanIt, vars
-  säkerhetsarbete inte är ändrat.
+- JohanIt använder inte heller Redis. Dess kontakt- och supportformulär
+  behåller den tidigare spärren i appens minne, och JohanIts övriga
+  säkerhetsändringar är kvar. Avsnitt 2 nedan gäller inte längre.
 
 ## Klart i kod
 
@@ -100,8 +101,8 @@ testföreningen. Ingen schemaändring behövs för denna säkerhetsuppdatering.
 
 ### 2. Konfigurera delad försöksbegränsning
 
-> Gäller sedan 4 december 2026 bara JohanIt. Föreningssajterna behöver ingen
-> Redis, se avsnittet "Ändrat efter överlämningen" ovan.
+> Gäller inte längre (4 december 2026): inget av projekten använder Redis, se
+> avsnittet "Ändrat efter överlämningen" ovan.
 
 Skapa eller välj en Upstash-kompatibel Redis REST-instans med HTTPS och stöd för
 EVAL, GET, PTTL, INCR och PEXPIRE. Använd en skrivbehörig server-token. Lägg i
